@@ -377,17 +377,17 @@ function bootMaps() {
 }
 async function googleEngine(start, zoom) {
   bootMaps();
-  const [{ Map: GMap }, { AdvancedMarkerElement: AME }, { LatLngBounds }] = await Promise.all([google.maps.importLibrary('maps'), google.maps.importLibrary('marker'), google.maps.importLibrary('core')]);
+  const [{ Map: GMap }, { AdvancedMarkerElement: AME }, { LatLngBounds, ControlPosition }] = await Promise.all([google.maps.importLibrary('maps'), google.maps.importLibrary('marker'), google.maps.importLibrary('core')]);
   if (googleFailed) throw new Error('chave recusada');
-  const m = new GMap(freshHost(), { center: start, zoom, mapId: okKey(CFG.MAP_ID) ? CFG.MAP_ID : 'DEMO_MAP_ID', disableDefaultUI: true, zoomControl: true, clickableIcons: false, gestureHandling: 'greedy', colorScheme: 'FOLLOW_SYSTEM' });
+  const m = new GMap(freshHost(), { center: start, zoom, mapId: okKey(CFG.MAP_ID) ? CFG.MAP_ID : 'DEMO_MAP_ID', disableDefaultUI: true, zoomControl: true, zoomControlOptions: { position: ControlPosition?.LEFT_BOTTOM ?? 10 }, fullscreenControl: false, clickableIcons: false, gestureHandling: 'greedy', colorScheme: 'FOLLOW_SYSTEM' });
   m.addListener('click', onMapClick);
   const node = p => { const d = document.createElement('div'); d.innerHTML = pinHTML(p); return d.firstElementChild; };
   let me = null;
   return { kind: 'google',
     center(lat, lng, z) { m.panTo({ lat, lng }); if (z != null) m.setZoom(z); },
     zoom() { return m.getZoom() ?? 13; },
-    fit(pts) { const b = new LatLngBounds(); pts.forEach(q => b.extend(q)); m.fitBounds(b, 60); },
-    marker(p, onClick) { const mk = new AME({ map: m, position: { lat: p.lat, lng: p.lng }, content: node(p), title: p.nome, gmpClickable: true }); mk.addListener('click', onClick);
+    fit(pts) { if (pts.length === 1) { m.setCenter(pts[0]); m.setZoom(15); return; } const b = new LatLngBounds(); pts.forEach(q => b.extend(q)); m.fitBounds(b, 60); google.maps.event.addListenerOnce(m, 'idle', () => { if (m.getZoom() > 16) m.setZoom(16); }); },
+    marker(p, onClick) { const mk = new AME({ map: m, position: { lat: p.lat, lng: p.lng }, content: node(p), title: p.nome, gmpClickable: true }); if (mk.addEventListener) mk.addEventListener('gmp-click', onClick); else mk.addListener('click', onClick);
       return { update(q) { mk.position = { lat: q.lat, lng: q.lng }; mk.content = node(q); mk.title = q.nome; mk.zIndex = q.id === selId ? 999 : null; }, remove() { mk.map = null; } }; },
     me(pos) { if (!me) { const d = document.createElement('div'); d.className = 'me'; me = new AME({ map: m, position: pos, content: d, title: 'Você está aqui', zIndex: 1000 }); } else me.position = pos; },
     resize() {} };
