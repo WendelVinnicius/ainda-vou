@@ -1,5 +1,5 @@
 /* Ainda vou — app.js
-   Mapa (OpenStreetMap) com sua localização ao vivo, lista, filtros, sorteio de lugar,
+   Mapa do Google (com o OpenStreetMap de reserva) com sua localização ao vivo, lista, filtros, sorteio de lugar,
    cadastro com busca do Google, fotos no seu Google Drive e dados numa planilha
    do Google Sheets que fica na sua conta. */
 (() => {
@@ -8,7 +8,14 @@
 /* ---------- configuração ---------- */
 const CFG = window.AINDAVOU_CONFIG || {};
 const okKey = v => typeof v === 'string' && v.trim() && !/COLE_AQUI/i.test(v);
-const HAS_AUTH = okKey(CFG.OAUTH_CLIENT_ID);
+const HAS_MAPS = okKey(CFG.MAPS_API_KEY), HAS_AUTH = okKey(CFG.OAUTH_CLIENT_ID);
+/* trava de uso do Google: conta por mês, neste aparelho. Passou do limite, o app usa o mapa grátis até virar o mês.
+   A cota grátis do Google é de 10.000 mapas e 10.000 buscas por mês; os limites daqui ficam bem abaixo disso. */
+const LIM = { mapas: Math.max(0, Number(CFG.LIMITE_MAPAS_MES ?? 1500) || 0), buscas: Math.max(0, Number(CFG.LIMITE_BUSCAS_MES ?? 150) || 0) };
+const USO_KEY = 'aindavou-uso-google', mesAtual = () => new Date().toISOString().slice(0, 7);
+function uso() { try { const u = JSON.parse(localStorage.getItem(USO_KEY)); if (u && u.mes === mesAtual()) return { mapas: 0, buscas: 0, ...u }; } catch {} return { mes: mesAtual(), mapas: 0, buscas: 0 }; }
+const podeUsar = tipo => uso()[tipo] < LIM[tipo];
+function gastar(tipo) { const u = uso(); if (u[tipo] >= LIM[tipo]) return false; u[tipo]++; try { localStorage.setItem(USO_KEY, JSON.stringify(u)); } catch {} return true; }
 const MODE = HAS_AUTH ? 'google' : 'local';
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files', SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets';
@@ -355,61 +362,104 @@ function render() {
   if (openId && !places.some(p => p.id === openId) && sheet.dataset.kind === 'detail' && !sheetBg.hidden) closeSheet();
 }
 let softT = 0; function renderSoft() { if (Date.now() - softT > 4000) { softT = Date.now(); render(); } }
-function setView(v) { view = v; document.body.dataset.view = v; if (v === 'mapa' && map) setTimeout(() => map.invalidateSize(), 60); store.view = v; cache.set(store); for (const b of document.querySelectorAll('[data-act=view]')) { const on = b.dataset.k === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } }
+function setView(v) { view = v; document.body.dataset.view = v; if (v === 'mapa' && map) setTimeout(() => map.resize(), 60); store.view = v; cache.set(store); for (const b of document.querySelectorAll('[data-act=view]')) { const on = b.dataset.k === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } }
 
-/* ---------- mapa (Leaflet + OpenStreetMap, grátis) ---------- */
-let map = null, markers = new Map(), sigs = new Map(), meMarker = null;
+/* ---------- mapa: Google Maps, com OpenStreetMap de reserva automática ---------- */
+let map = null, markers = new Map(), sigs = new Map(), googleFailed = false;
 function showMapMsg(t, m) { const el = $('#mapMsg'); el.innerHTML = `<div><b>${esc(t)}</b><span>${esc(m)}</span></div>`; el.hidden = false; }
-function initMap() {
-  if (!window.L) { showMapMsg('Não consegui carregar o mapa', 'Confira a internet e abra o app de novo. A lista continua funcionando.'); return; }
-  try {
-    const start = myPos || lastPos || centerOfPlaces() || { lat: -23.55, lng: -46.73 };
-    map = L.map('map', { zoomControl: false, attributionControl: true, worldCopyJump: true }).setView([start.lat, start.lng], myPos || lastPos ? 14 : 11);
-    L.control.zoom({ position: 'bottomleft', zoomInTitle: 'Aproximar', zoomOutTitle: 'Afastar' }).addTo(map);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(map);
-    map.on('click', () => { if (selId) { selId = null; render(); } });
-    try { new ResizeObserver(() => map && map.invalidateSize()).observe($('#map')); } catch {}
-    updateMarkers(); placeMe();
-    if (!myPos && !lastPos && withCoords().length) fitAll();
-  } catch (e) { console.error(e); showMapMsg('Não consegui carregar o mapa', 'Confira a internet e abra o app de novo. A lista continua funcionando.'); }
+const pinHTML = p => `<div class="pin${p.status === 'fui' ? ' done' : ''}${p.id === selId ? ' on' : ''}" style="--c:${CAT[p.cat].c}"><span>${initial(p)}</span></div>`;
+const startPos = () => myPos || lastPos || centerOfPlaces() || { lat: -23.55, lng: -46.73 };
+const onMapClick = () => { if (selId) { selId = null; render(); } };
+function freshHost() { const host = document.createElement('div'); host.className = 'maphost'; $('#map').replaceChildren(host); return host; }
+function bootMaps() {
+  /* carregador oficial do Google Maps (importLibrary) */
+  ((g) => { var h, a, k, p = 'The Google Maps JavaScript API', c = 'google', l = 'importLibrary', q = '__ib__', m = document, b = window; b = b[c] || (b[c] = {}); var d = b.maps || (b.maps = {}), r = new Set, e = new URLSearchParams, u = () => h || (h = new Promise(async (f, n) => { await (a = m.createElement('script')); e.set('libraries', [...r] + ''); for (k in g) e.set(k.replace(/[A-Z]/g, t => '_' + t[0].toLowerCase()), g[k]); e.set('callback', c + '.maps.' + q); a.src = `https://maps.${c}apis.com/maps/api/js?` + e; d[q] = f; a.onerror = () => h = n(Error(p + ' could not load.')); a.nonce = m.querySelector('script[nonce]')?.nonce || ''; m.head.append(a); })); d[l] ? console.warn(p + ' only loads once. Ignoring:', g) : d[l] = (f, ...n) => r.add(f) && u().then(() => d[l](f, ...n)); })({ key: CFG.MAPS_API_KEY, v: 'weekly', language: 'pt-BR', region: 'BR' });
+}
+async function googleEngine(start, zoom) {
+  bootMaps();
+  const [{ Map: GMap }, { AdvancedMarkerElement: AME }, { LatLngBounds }] = await Promise.all([google.maps.importLibrary('maps'), google.maps.importLibrary('marker'), google.maps.importLibrary('core')]);
+  if (googleFailed) throw new Error('chave recusada');
+  const m = new GMap(freshHost(), { center: start, zoom, mapId: okKey(CFG.MAP_ID) ? CFG.MAP_ID : 'DEMO_MAP_ID', disableDefaultUI: true, zoomControl: true, clickableIcons: false, gestureHandling: 'greedy', colorScheme: 'FOLLOW_SYSTEM' });
+  m.addListener('click', onMapClick);
+  const node = p => { const d = document.createElement('div'); d.innerHTML = pinHTML(p); return d.firstElementChild; };
+  let me = null;
+  return { kind: 'google',
+    center(lat, lng, z) { m.panTo({ lat, lng }); if (z != null) m.setZoom(z); },
+    zoom() { return m.getZoom() ?? 13; },
+    fit(pts) { const b = new LatLngBounds(); pts.forEach(q => b.extend(q)); m.fitBounds(b, 60); },
+    marker(p, onClick) { const mk = new AME({ map: m, position: { lat: p.lat, lng: p.lng }, content: node(p), title: p.nome, gmpClickable: true }); mk.addListener('click', onClick);
+      return { update(q) { mk.position = { lat: q.lat, lng: q.lng }; mk.content = node(q); mk.title = q.nome; mk.zIndex = q.id === selId ? 999 : null; }, remove() { mk.map = null; } }; },
+    me(pos) { if (!me) { const d = document.createElement('div'); d.className = 'me'; me = new AME({ map: m, position: pos, content: d, title: 'Você está aqui', zIndex: 1000 }); } else me.position = pos; },
+    resize() {} };
+}
+function osmEngine(start, zoom) {
+  const m = L.map(freshHost(), { zoomControl: false, attributionControl: true, worldCopyJump: true }).setView([start.lat, start.lng], zoom);
+  L.control.zoom({ position: 'bottomleft', zoomInTitle: 'Aproximar', zoomOutTitle: 'Afastar' }).addTo(m);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(m);
+  m.on('click', onMapClick);
+  const icon = p => L.divIcon({ className: 'pinwrap', html: pinHTML(p), iconSize: [32, 32], iconAnchor: [16, 38] });
+  let me = null;
+  return { kind: 'osm',
+    center(lat, lng, z) { m.setView([lat, lng], z ?? m.getZoom()); },
+    zoom() { return m.getZoom(); },
+    fit(pts) { m.fitBounds(L.latLngBounds(pts.map(q => [q.lat, q.lng])), { padding: [50, 50], maxZoom: 15 }); },
+    marker(p, onClick) { const mk = L.marker([p.lat, p.lng], { icon: icon(p), title: p.nome, keyboard: true }).addTo(m); mk.on('click', onClick);
+      return { update(q) { mk.setLatLng([q.lat, q.lng]); mk.setIcon(icon(q)); mk.setZIndexOffset(q.id === selId ? 1000 : 0); }, remove() { mk.remove(); } }; },
+    me(pos) { if (!me) me = L.marker([pos.lat, pos.lng], { icon: L.divIcon({ className: 'pinwrap', html: '<div class="me"></div>', iconSize: [20, 20], iconAnchor: [10, 10] }), interactive: false, keyboard: false, zIndexOffset: 2000 }).addTo(m); else me.setLatLng([pos.lat, pos.lng]); },
+    resize() { m.invalidateSize(); } };
+}
+function afterMap() { $('#mapMsg').hidden = true; markers.clear(); sigs.clear(); updateMarkers(); placeMe(); if (!myPos && !lastPos && withCoords().length) fitAll(); }
+function useOsm(zoom) {
+  if (!window.L) { map = null; showMapMsg('Não consegui carregar o mapa', 'Confira a internet e abra o app de novo. A lista continua funcionando.'); return; }
+  try { map = osmEngine(startPos(), zoom ?? (myPos || lastPos ? 14 : 11)); afterMap(); }
+  catch (e) { console.error(e); map = null; showMapMsg('Não consegui carregar o mapa', 'Confira a internet e abra o app de novo. A lista continua funcionando.'); }
+}
+/* se a chave do Google for recusada (ex.: faturamento desativado), o app troca sozinho pro mapa grátis */
+window.gm_authFailure = () => { googleFailed = true; if (map?.kind === 'google') { console.warn('Google Maps recusado: usando OpenStreetMap'); const z = map.zoom(); useOsm(z); } };
+async function initMap() {
+  try { new ResizeObserver(() => map?.resize()).observe($('#map')); } catch {}
+  if (HAS_MAPS && !podeUsar('mapas')) setTimeout(() => toast('Limite do mês do mapa Google atingido neste aparelho. Usando o mapa grátis até o mês virar.'), 800);
+  if (HAS_MAPS && gastar('mapas')) {
+    try {
+      const eng = await Promise.race([googleEngine(startPos(), myPos || lastPos ? 14 : 11), new Promise((_, rej) => setTimeout(() => rej(new Error('demorou')), 15000))]);
+      if (!googleFailed) { map = eng; afterMap(); return; }
+    } catch (e) { console.warn('Google Maps indisponível: usando OpenStreetMap', e); }
+  }
+  useOsm();
 }
 function centerOfPlaces() { const c = places.filter(p => p.lat != null); if (!c.length) return null; return { lat: c.reduce((s, p) => s + p.lat, 0) / c.length, lng: c.reduce((s, p) => s + p.lng, 0) / c.length }; }
-function fitAll() { const pts = withCoords().map(p => [p.lat, p.lng]); if (!map || !pts.length) return; if (myPos) pts.push([myPos.lat, myPos.lng]); map.fitBounds(L.latLngBounds(pts), { padding: [50, 50], maxZoom: 15 }); }
-const pinIcon = p => L.divIcon({ className: 'pinwrap', html: `<div class="pin${p.status === 'fui' ? ' done' : ''}${p.id === selId ? ' on' : ''}" style="--c:${CAT[p.cat].c}"><span>${initial(p)}</span></div>`, iconSize: [32, 32], iconAnchor: [16, 38] });
+function fitAll() { const pts = withCoords().map(p => ({ lat: p.lat, lng: p.lng })); if (!map || !pts.length) return; if (myPos) pts.push(myPos); map.fit(pts); }
 function updateMarkers() {
   if (!map) return;
   const want = new Map(withCoords().map(p => [p.id, p]));
-  for (const [id, m] of markers) if (!want.has(id)) { m.remove(); markers.delete(id); sigs.delete(id); }
+  for (const [id, h] of markers) if (!want.has(id)) { h.remove(); markers.delete(id); sigs.delete(id); }
   for (const [id, p] of want) {
     const sig = [p.lat, p.lng, p.cat, p.status, p.nome, id === selId].join('|'); if (sigs.get(id) === sig) continue;
-    let m = markers.get(id);
-    if (m) { m.setLatLng([p.lat, p.lng]); m.setIcon(pinIcon(p)); }
-    else { m = L.marker([p.lat, p.lng], { icon: pinIcon(p), title: p.nome, keyboard: true }).addTo(map); m.on('click', () => { selId = id; render(); openDetail(id); }); markers.set(id, m); }
-    m.setZIndexOffset(id === selId ? 1000 : 0); sigs.set(id, sig);
+    let h = markers.get(id);
+    if (!h) { h = map.marker(p, () => { selId = id; render(); openDetail(id); }); markers.set(id, h); }
+    h.update(p); sigs.set(id, sig);
   }
 }
 function focusPlace(p, zoom = true) {
   selId = p.id; render();
   if (!map || p.lat == null) return;
   if (view !== 'mapa' && innerWidth < 900) setView('mapa');
-  map.setView([p.lat, p.lng], zoom ? Math.max(map.getZoom(), 15) : map.getZoom());
+  map.center(p.lat, p.lng, zoom ? Math.max(map.zoom(), 15) : undefined);
 }
 
 /* ---------- localização ao vivo ---------- */
 let watchId = null, centeredOnce = false, nearId = null; const nearShown = new Set();
 function placeMe() {
-  if (!map || !myPos) return;
-  if (!meMarker) meMarker = L.marker([myPos.lat, myPos.lng], { icon: L.divIcon({ className: 'pinwrap', html: '<div class="me"></div>', iconSize: [20, 20], iconAnchor: [10, 10] }), interactive: false, keyboard: false, zIndexOffset: 2000 }).addTo(map);
-  else meMarker.setLatLng([myPos.lat, myPos.lng]);
+  if (map && myPos) map.me(myPos);
 }
 function startGeo(ask) {
   if (!('geolocation' in navigator)) { if (ask) toast('Este aparelho não informa a localização.'); return; }
-  if (watchId != null) { if (ask && myPos && map) { map.panTo(myPos); map.setZoom(15); } return; }
+  if (watchId != null) { if (ask && myPos && map) map.center(myPos.lat, myPos.lng, 15); return; }
   watchId = navigator.geolocation.watchPosition(pos => {
     myPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
     if (!lastPos || distKm(myPos, lastPos) > .3) { lastPos = myPos; store.lastPos = myPos; cache.set(store); }
     $('#locBtn').classList.add('on'); placeMe();
-    if (map && (!centeredOnce || ask)) { centeredOnce = true; ask = false; if (!selId) { map.panTo(myPos); if (map.getZoom() < 13) map.setZoom(14); } }
+    if (map && (!centeredOnce || ask)) { centeredOnce = true; ask = false; if (!selId) map.center(myPos.lat, myPos.lng, Math.max(map.zoom(), 14)); }
     checkNear(); renderSoft();
   }, err => {
     watchId = null; $('#locBtn').classList.remove('on');
@@ -563,8 +613,8 @@ function openForm(p) {
   let loc = v.lat != null ? { lat: v.lat, lng: v.lng } : null, placeId = v.placeId, mapsUrl = v.mapsUrl;
   const canPhoto = MODE === 'google';
   openSheet(head(ed ? 'Editar lugar' : 'Novo lugar') +
-    `<div class="gbox"><p><b>Buscar o lugar:</b> digite o nome (e o bairro ou a cidade, se souber) e toque em Buscar. O endereço e a posição no mapa vêm sozinhos.</p>
-      <div class="srch"><input id="f_q" placeholder="Ex.: Beco do Batman, São Paulo" autocomplete="off" enterkeyhint="search"><button type="button" class="btn sm" data-s="geo">Buscar</button></div>
+    `<div class="gbox"><p><b>Buscar o lugar:</b> ${map?.kind === 'google' ? 'digite o nome e escolha o lugar na lista' : 'digite o nome (e o bairro ou a cidade, se souber) e toque em Buscar'}. O endereço e a posição no mapa vêm sozinhos.</p>
+      <div id="pacHost"></div><div class="srch" id="osmSrch"${map?.kind === 'google' ? ' hidden' : ''}><input id="f_q" placeholder="Ex.: Beco do Batman, São Paulo" autocomplete="off" enterkeyhint="search"><button type="button" class="btn sm" data-s="geo">Buscar</button></div>
       <div id="geoRes" aria-live="polite"></div><p class="found" id="found" hidden></p></div>
     <label class="lbl" for="f_nome">Nome do lugar *</label><input id="f_nome" value="${esc(ed ? v.nome : '')}" placeholder="Ex.: Livraria Megafauna" autocomplete="off"><p class="err" id="e_nome"></p>
     <p class="lbl">Categoria *</p>${optsHTML('cat', CATS.map(c => [c.k, c.s, c.c]), ed || F.cat ? v.cat : '')}<p class="hint" id="catHint"></p><p class="err" id="e_cat"></p>
@@ -590,6 +640,32 @@ function openForm(p) {
   const thumbs = () => { $('#thumbs').innerHTML = fotos.map(f => `<div class="tb"><img data-ph="${esc(f)}" alt=""><button type="button" data-s="rmf" data-f="${esc(f)}" aria-label="Remover foto">×</button></div>`).join('') +
     (canPhoto && fotos.length < 8 ? '<label class="tb add2" aria-label="Adicionar fotos">+<input type="file" id="fotoIn" accept="image/*" multiple></label>' : '');
     hydrate($('#thumbs')); if (!canPhoto) $('#fotoSt').textContent = 'As fotos funcionam depois de configurar a conta Google (LEIA-ME).'; }; thumbs();
+  /* busca do Google (quando o mapa do Google está ligado) */
+  (async () => {
+    if (map?.kind !== 'google') return;
+    if (!podeUsar('buscas')) { $('#osmSrch').hidden = false; return; }
+    try {
+      const { PlaceAutocompleteElement } = await google.maps.importLibrary('places');
+      const pac = new PlaceAutocompleteElement({}); pac.setAttribute('placeholder', 'Buscar lugar no Google');
+      if (myPos) try { pac.locationBias = { center: myPos, radius: 50000 }; } catch {}
+      $('#pacHost', sheet)?.appendChild(pac);
+      let contou = false; pac.addEventListener('focusin', () => { if (!contou) { contou = true; gastar('buscas'); } });
+      const onPick = async place => {
+        try {
+          await place.fetchFields({ fields: ['displayName', 'formattedAddress', 'location', 'googleMapsURI', 'addressComponents', 'types', 'primaryType'] });
+          const comps = place.addressComponents || [], comp = t => comps.find(c => (c.types || []).includes(t))?.longText || '';
+          $('#f_nome').value = place.displayName || g('f_nome'); $('#f_end').value = place.formattedAddress || ''; $('#f_cid').value = comp('locality') || comp('administrative_area_level_2') || comp('administrative_area_level_1') || '';
+          if (place.location) loc = { lat: place.location.lat(), lng: place.location.lng() };
+          placeId = place.id || ''; mapsUrl = httpsOnly(place.googleMapsURI);
+          if (!optVal('cat')) { const k = catFromTypes([place.primaryType, ...(place.types || [])].filter(Boolean)); if (k) { setOpt('cat', k); catHint(); } }
+          showLoc('Achei no Google'); $('#e_nome').textContent = '';
+        } catch (err) { console.error(err); toast('Não consegui buscar os dados desse lugar.'); }
+      };
+      pac.addEventListener('gmp-select', e => onPick(e.placePrediction.toPlace()));
+      pac.addEventListener('gmp-placeselect', e => e.place && onPick(e.place));
+      pac.addEventListener('gmp-error', () => { pac.remove(); $('#osmSrch').hidden = false; });
+    } catch (err) { console.error(err); $('#osmSrch').hidden = false; }
+  })();
   /* busca gratuita de lugares (OpenStreetMap / Nominatim): uma busca por toque */
   let geoList = [], lastGeo = 0;
   async function geoSearch() {
@@ -661,6 +737,7 @@ function openSettings() {
   openSheet(head('Ajustes') + `<p class="lbl">Conta Google</p>${conta}
     <p class="lbl">Avisar quando eu estiver perto de um lugar</p>${optsHTML('near', [['500', 'Até 500 m'], ['1000', 'Até 1 km'], ['2000', 'Até 2 km'], ['0', 'Não avisar']], near, false)}
     <p class="hint">O aviso aparece com o app aberto e a localização ligada.</p>
+    ${HAS_MAPS ? (() => { const u = uso(); return `<p class="lbl">Uso do Google neste mês (neste aparelho)</p><p class="hint">Mapas abertos: ${u.mapas} de ${LIM.mapas} · Buscas: ${u.buscas} de ${LIM.buscas}. Passou disso, o app usa o mapa grátis até o mês virar, então não tem como gerar cobrança.</p>`; })() : ''}
     <p class="lbl">Backup</p><p class="hint">Copia todos os seus lugares como texto.</p><div class="row"><button type="button" class="btn ghost" data-s="copy">Copiar meus dados</button></div><textarea id="bk" readonly hidden></textarea>`, 'settings');
   sheet.onchange = () => { store.prefs.near = +optVal('near'); cache.set(store); nearShown.clear(); checkNear(); render(); };
   sheet.onclick = async e => { const b = e.target.closest('[data-s]'); if (!b) return; const s = b.dataset.s;
@@ -678,7 +755,7 @@ document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el || sheet.contains(el)) return; const a = el.dataset.act;
   if (a === 'cat') { F.cat = el.dataset.k; render(); }
   if (a === 'view') setView(el.dataset.k);
-  if (a === 'open') { const p = places.find(x => x.id === el.dataset.id); if (p) { selId = p.id; render(); if (map && p.lat != null && innerWidth >= 900) map.panTo({ lat: p.lat, lng: p.lng }); openDetail(p.id); } }
+  if (a === 'open') { const p = places.find(x => x.id === el.dataset.id); if (p) { selId = p.id; render(); if (map && p.lat != null && innerWidth >= 900) map.center(p.lat, p.lng); openDetail(p.id); } }
   if (a === 'add') needAuth(() => openForm(null));
   if (a === 'random') openRandom();
   if (a === 'filters') openFilters();

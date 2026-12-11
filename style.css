@@ -73,6 +73,8 @@ button{font:inherit;color:inherit}
 .list{display:grid;gap:10px}
 .map-pane{background:var(--soft)}
 #map{position:absolute;inset:0;z-index:0}
+.maphost{position:absolute;inset:0}
+.gbox gmp-place-autocomplete{display:block;margin-top:10px;width:100%;color-scheme:inherit}
 .leaflet-container{font:inherit;background:var(--soft)}
 .pinwrap{background:none!important;border:0!important}
 @media (prefers-color-scheme:dark){.leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.9)}}
