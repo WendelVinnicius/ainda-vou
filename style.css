@@ -72,7 +72,10 @@ button{font:inherit;color:inherit}
 .lhead{font-size:14px;color:var(--mute);margin:2px 2px 10px}
 .list{display:grid;gap:10px}
 .map-pane{background:var(--soft)}
-#map{position:absolute;inset:0}
+#map{position:absolute;inset:0;z-index:0}
+.leaflet-container{font:inherit;background:var(--soft)}
+.pinwrap{background:none!important;border:0!important}
+@media (prefers-color-scheme:dark){.leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.9)}}
 @media (max-width:899px){
   body[data-view=mapa] .list-pane{display:none}
   body[data-view=lista] .map-pane{display:none}
@@ -101,7 +104,7 @@ button{font:inherit;color:inherit}
 .mapmsg{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;color:var(--mute);background:var(--soft)}
 .mapmsg div{max-width:34ch;display:grid;gap:10px}
 .mapmsg b{color:var(--ink);font-size:18px}
-.locate{position:absolute;right:12px;bottom:16px;width:50px;height:50px;border-radius:50%;border:0;background:var(--bg);color:var(--ink);box-shadow:0 2px 10px rgb(0 0 0/.22);display:grid;place-items:center;cursor:pointer;z-index:2}
+.locate{position:absolute;right:12px;bottom:34px;width:50px;height:50px;border-radius:50%;border:0;background:var(--bg);color:var(--ink);box-shadow:0 2px 10px rgb(0 0 0/.22);display:grid;place-items:center;cursor:pointer;z-index:2}
 .locate.on{color:#1a73e8}
 .near{position:absolute;left:12px;right:12px;top:12px;z-index:3;display:flex;align-items:center;gap:8px;background:var(--hot);color:#fff;border-radius:18px;padding:8px 8px 8px 14px;box-shadow:0 6px 20px rgb(242 84 45/.35);font-weight:600;font-size:14.5px;animation:drop .3s ease-out}
 .near span{flex:1}
@@ -149,7 +152,10 @@ textarea{min-height:100px;resize:vertical;line-height:1.45}
 @media (max-width:480px){.two{grid-template-columns:minmax(0,1fr)}}
 .gbox{background:var(--soft);border-radius:18px;padding:14px 16px;margin-top:4px}
 .gbox p{font-size:14.5px}
-.gbox gmp-place-autocomplete{display:block;margin-top:10px;width:100%;color-scheme:inherit}
+.srch{display:flex;gap:8px;margin-top:10px}.srch input{flex:1}.srch .btn{flex:none;min-height:48px}
+.res{display:grid;gap:2px;width:100%;text-align:left;padding:10px 12px;margin-top:8px;border:1px solid var(--line);border-radius:14px;background:var(--bg);cursor:pointer}
+.res b{font-size:15px}.res span{font-size:13px;color:var(--mute)}
+.res:hover{border-color:var(--ink)}
 .found{margin-top:10px;font-size:14px;color:var(--ok);font-weight:600}
 details.more{margin-top:12px}
 details.more summary{cursor:pointer;color:var(--mute);font-size:14px;min-height:32px}

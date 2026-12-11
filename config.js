@@ -1,16 +1,8 @@
 // ============================================================
 //  Ainda vou — configurações
-//  Cole aqui as chaves que você criou no Google Cloud.
-//  (O passo a passo está no arquivo LEIA-ME.md.)
+//  ID do cliente do login com Google (projeto "Ainda vou" no Google Cloud).
+//  O mapa é do OpenStreetMap: grátis, não precisa de chave.
 // ============================================================
 window.AINDAVOU_CONFIG = {
-  // Chave da API do Google Maps (começa com "AIza...")
-  MAPS_API_KEY: "COLE_AQUI_A_CHAVE_DA_API",
-
-  // ID do cliente OAuth (termina com ".apps.googleusercontent.com")
-  OAUTH_CLIENT_ID: "COLE_AQUI_O_ID_DO_CLIENTE",
-
-  // ID do mapa (Map ID). "DEMO_MAP_ID" funciona para testar;
-  // depois troque pelo seu (passo 5 do LEIA-ME).
-  MAP_ID: "DEMO_MAP_ID"
+  OAUTH_CLIENT_ID: "657575864741-ifi4qfepibkeomele69r4noi7p8qd4tf.apps.googleusercontent.com"
 };

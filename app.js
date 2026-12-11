@@ -1,5 +1,5 @@
 /* Ainda vou — app.js
-   Mapa do Google com sua localização ao vivo, lista, filtros, sorteio de lugar,
+   Mapa (OpenStreetMap) com sua localização ao vivo, lista, filtros, sorteio de lugar,
    cadastro com busca do Google, fotos no seu Google Drive e dados numa planilha
    do Google Sheets que fica na sua conta. */
 (() => {
@@ -8,7 +8,7 @@
 /* ---------- configuração ---------- */
 const CFG = window.AINDAVOU_CONFIG || {};
 const okKey = v => typeof v === 'string' && v.trim() && !/COLE_AQUI/i.test(v);
-const HAS_MAPS = okKey(CFG.MAPS_API_KEY), HAS_AUTH = okKey(CFG.OAUTH_CLIENT_ID);
+const HAS_AUTH = okKey(CFG.OAUTH_CLIENT_ID);
 const MODE = HAS_AUTH ? 'google' : 'local';
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files', SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets';
@@ -73,6 +73,16 @@ function catFromTypes(types) {
     for (const k of ['pass', 'viag']) if (L[k].includes(t)) return k;
   }
   return '';
+}
+
+const addrLine = a => [a.road && (a.road + (a.house_number ? ', ' + a.house_number : '')), a.suburb || a.neighbourhood || a.city_district, a.city || a.town || a.village || a.municipality, a.state].filter(Boolean).join(', ');
+function catFromOSM(cat, type) {
+  const M = { amenity: { restaurant: 'rest', fast_food: 'rest', food_court: 'rest', cafe: 'cafe', ice_cream: 'cafe', bar: 'bar', pub: 'bar', nightclub: 'bar', biergarten: 'bar', events_venue: 'bar', theatre: 'cult', cinema: 'cult', arts_centre: 'cult', library: 'cult', marketplace: 'pass' },
+    shop: { bakery: 'cafe', pastry: 'cafe', confectionery: 'cafe', coffee: 'cafe', chocolate: 'cafe', '*': 'loja' },
+    tourism: { museum: 'cult', gallery: 'cult', artwork: 'cult', attraction: 'pass', viewpoint: 'pass', theme_park: 'pass', aquarium: 'pass', zoo: 'nat', picnic_site: 'nat', camp_site: 'nat' },
+    leisure: { park: 'nat', nature_reserve: 'nat', garden: 'nat', beach_resort: 'nat', '*': 'pass' }, natural: { '*': 'nat' }, waterway: { waterfall: 'nat' }, historic: { '*': 'cult' },
+    place: { city: 'viag', town: 'viag', village: 'viag', island: 'viag', municipality: 'viag', suburb: 'pass', neighbourhood: 'pass', quarter: 'pass' }, boundary: { administrative: 'viag' } };
+  const t = M[cat]; return t ? (t[type] || t['*'] || '') : '';
 }
 
 /* ---------- colunas da planilha ---------- */
@@ -345,58 +355,52 @@ function render() {
   if (openId && !places.some(p => p.id === openId) && sheet.dataset.kind === 'detail' && !sheetBg.hidden) closeSheet();
 }
 let softT = 0; function renderSoft() { if (Date.now() - softT > 4000) { softT = Date.now(); render(); } }
-function setView(v) { view = v; document.body.dataset.view = v; store.view = v; cache.set(store); for (const b of document.querySelectorAll('[data-act=view]')) { const on = b.dataset.k === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } }
+function setView(v) { view = v; document.body.dataset.view = v; if (v === 'mapa' && map) setTimeout(() => map.invalidateSize(), 60); store.view = v; cache.set(store); for (const b of document.querySelectorAll('[data-act=view]')) { const on = b.dataset.k === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } }
 
-/* ---------- mapa do Google ---------- */
-let map = null, AME = null, markers = new Map(), sigs = new Map(), meMarker = null;
+/* ---------- mapa (Leaflet + OpenStreetMap, grátis) ---------- */
+let map = null, markers = new Map(), sigs = new Map(), meMarker = null;
 function showMapMsg(t, m) { const el = $('#mapMsg'); el.innerHTML = `<div><b>${esc(t)}</b><span>${esc(m)}</span></div>`; el.hidden = false; }
-window.gm_authFailure = () => showMapMsg('A chave do Google Maps foi recusada', 'Confira a chave no arquivo config.js e as restrições dela no Google Cloud (passo 4 do LEIA-ME). A lista continua funcionando.');
-function bootMaps() {
-  /* carregador oficial do Google Maps (importLibrary) */
-  ((g) => { var h, a, k, p = 'The Google Maps JavaScript API', c = 'google', l = 'importLibrary', q = '__ib__', m = document, b = window; b = b[c] || (b[c] = {}); var d = b.maps || (b.maps = {}), r = new Set, e = new URLSearchParams, u = () => h || (h = new Promise(async (f, n) => { await (a = m.createElement('script')); e.set('libraries', [...r] + ''); for (k in g) e.set(k.replace(/[A-Z]/g, t => '_' + t[0].toLowerCase()), g[k]); e.set('callback', c + '.maps.' + q); a.src = `https://maps.${c}apis.com/maps/api/js?` + e; d[q] = f; a.onerror = () => h = n(Error(p + ' could not load.')); a.nonce = m.querySelector('script[nonce]')?.nonce || ''; m.head.append(a); })); d[l] ? console.warn(p + ' only loads once. Ignoring:', g) : d[l] = (f, ...n) => r.add(f) && u().then(() => d[l](f, ...n)); })({ key: CFG.MAPS_API_KEY, v: 'weekly', language: 'pt-BR', region: 'BR' });
-}
-async function initMap() {
-  if (!HAS_MAPS) { showMapMsg('Falta a chave do Google Maps', 'Cole a chave no arquivo config.js (passo 4 do LEIA-ME). Enquanto isso, a lista já funciona.'); return; }
+function initMap() {
+  if (!window.L) { showMapMsg('Não consegui carregar o mapa', 'Confira a internet e abra o app de novo. A lista continua funcionando.'); return; }
   try {
-    bootMaps();
-    const [{ Map: GMap }, { AdvancedMarkerElement }] = await Promise.all([google.maps.importLibrary('maps'), google.maps.importLibrary('marker')]);
-    AME = AdvancedMarkerElement;
     const start = myPos || lastPos || centerOfPlaces() || { lat: -23.55, lng: -46.73 };
-    map = new GMap($('#map'), { center: start, zoom: myPos || lastPos ? 13 : 10, mapId: okKey(CFG.MAP_ID) ? CFG.MAP_ID : 'DEMO_MAP_ID',
-      disableDefaultUI: true, zoomControl: true, clickableIcons: false, gestureHandling: 'greedy', colorScheme: 'FOLLOW_SYSTEM' });
-    map.addListener('click', () => { if (selId) { selId = null; render(); } });
+    map = L.map('map', { zoomControl: false, attributionControl: true, worldCopyJump: true }).setView([start.lat, start.lng], myPos || lastPos ? 14 : 11);
+    L.control.zoom({ position: 'bottomleft', zoomInTitle: 'Aproximar', zoomOutTitle: 'Afastar' }).addTo(map);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(map);
+    map.on('click', () => { if (selId) { selId = null; render(); } });
+    try { new ResizeObserver(() => map && map.invalidateSize()).observe($('#map')); } catch {}
     updateMarkers(); placeMe();
     if (!myPos && !lastPos && withCoords().length) fitAll();
-  } catch (e) { console.error(e); showMapMsg('Não consegui carregar o mapa', 'Confira a internet e a chave do Google Maps no config.js. A lista continua funcionando.'); }
+  } catch (e) { console.error(e); showMapMsg('Não consegui carregar o mapa', 'Confira a internet e abra o app de novo. A lista continua funcionando.'); }
 }
 function centerOfPlaces() { const c = places.filter(p => p.lat != null); if (!c.length) return null; return { lat: c.reduce((s, p) => s + p.lat, 0) / c.length, lng: c.reduce((s, p) => s + p.lng, 0) / c.length }; }
-function fitAll() { const pts = withCoords(); if (!map || !pts.length) return; const b = new google.maps.LatLngBounds(); pts.forEach(p => b.extend({ lat: p.lat, lng: p.lng })); if (myPos) b.extend(myPos); map.fitBounds(b, 60); }
-function pinEl(p) { const d = document.createElement('div'); d.className = 'pin' + (p.status === 'fui' ? ' done' : '') + (p.id === selId ? ' on' : ''); d.style.setProperty('--c', CAT[p.cat].c); const s = document.createElement('span'); s.textContent = (p.nome.trim()[0] || '?').toUpperCase(); d.appendChild(s); return d; }
+function fitAll() { const pts = withCoords().map(p => [p.lat, p.lng]); if (!map || !pts.length) return; if (myPos) pts.push([myPos.lat, myPos.lng]); map.fitBounds(L.latLngBounds(pts), { padding: [50, 50], maxZoom: 15 }); }
+const pinIcon = p => L.divIcon({ className: 'pinwrap', html: `<div class="pin${p.status === 'fui' ? ' done' : ''}${p.id === selId ? ' on' : ''}" style="--c:${CAT[p.cat].c}"><span>${initial(p)}</span></div>`, iconSize: [32, 32], iconAnchor: [16, 38] });
 function updateMarkers() {
-  if (!map || !AME) return;
+  if (!map) return;
   const want = new Map(withCoords().map(p => [p.id, p]));
-  for (const [id, m] of markers) if (!want.has(id)) { m.map = null; markers.delete(id); sigs.delete(id); }
+  for (const [id, m] of markers) if (!want.has(id)) { m.remove(); markers.delete(id); sigs.delete(id); }
   for (const [id, p] of want) {
     const sig = [p.lat, p.lng, p.cat, p.status, p.nome, id === selId].join('|'); if (sigs.get(id) === sig) continue;
     let m = markers.get(id);
-    if (m) { m.position = { lat: p.lat, lng: p.lng }; m.content = pinEl(p); m.title = p.nome; }
-    else { m = new AME({ map, position: { lat: p.lat, lng: p.lng }, content: pinEl(p), title: p.nome, gmpClickable: true }); m.addListener('click', () => { selId = id; render(); openDetail(id); }); markers.set(id, m); }
-    m.zIndex = id === selId ? 999 : null; sigs.set(id, sig);
+    if (m) { m.setLatLng([p.lat, p.lng]); m.setIcon(pinIcon(p)); }
+    else { m = L.marker([p.lat, p.lng], { icon: pinIcon(p), title: p.nome, keyboard: true }).addTo(map); m.on('click', () => { selId = id; render(); openDetail(id); }); markers.set(id, m); }
+    m.setZIndexOffset(id === selId ? 1000 : 0); sigs.set(id, sig);
   }
 }
 function focusPlace(p, zoom = true) {
   selId = p.id; render();
   if (!map || p.lat == null) return;
   if (view !== 'mapa' && innerWidth < 900) setView('mapa');
-  map.panTo({ lat: p.lat, lng: p.lng }); if (zoom && map.getZoom() < 14) map.setZoom(15);
+  map.setView([p.lat, p.lng], zoom ? Math.max(map.getZoom(), 15) : map.getZoom());
 }
 
 /* ---------- localização ao vivo ---------- */
 let watchId = null, centeredOnce = false, nearId = null; const nearShown = new Set();
 function placeMe() {
-  if (!map || !AME || !myPos) return;
-  if (!meMarker) { const d = document.createElement('div'); d.className = 'me'; meMarker = new AME({ map, position: myPos, content: d, title: 'Você está aqui', zIndex: 1000 }); }
-  else meMarker.position = myPos;
+  if (!map || !myPos) return;
+  if (!meMarker) meMarker = L.marker([myPos.lat, myPos.lng], { icon: L.divIcon({ className: 'pinwrap', html: '<div class="me"></div>', iconSize: [20, 20], iconAnchor: [10, 10] }), interactive: false, keyboard: false, zIndexOffset: 2000 }).addTo(map);
+  else meMarker.setLatLng([myPos.lat, myPos.lng]);
 }
 function startGeo(ask) {
   if (!('geolocation' in navigator)) { if (ask) toast('Este aparelho não informa a localização.'); return; }
@@ -559,13 +563,15 @@ function openForm(p) {
   let loc = v.lat != null ? { lat: v.lat, lng: v.lng } : null, placeId = v.placeId, mapsUrl = v.mapsUrl;
   const canPhoto = MODE === 'google';
   openSheet(head(ed ? 'Editar lugar' : 'Novo lugar') +
-    `<div class="gbox"><p><b>Buscar no Google:</b> digite o nome e escolha o lugar. O endereço e a posição no mapa vêm sozinhos.</p><div id="pacHost">${map ? '' : '<p class="hint">A busca aparece quando o mapa estiver configurado. Dá pra preencher à mão.</p>'}</div><p class="found" id="found" hidden></p></div>
+    `<div class="gbox"><p><b>Buscar o lugar:</b> digite o nome (e o bairro ou a cidade, se souber) e toque em Buscar. O endereço e a posição no mapa vêm sozinhos.</p>
+      <div class="srch"><input id="f_q" placeholder="Ex.: Beco do Batman, São Paulo" autocomplete="off" enterkeyhint="search"><button type="button" class="btn sm" data-s="geo">Buscar</button></div>
+      <div id="geoRes" aria-live="polite"></div><p class="found" id="found" hidden></p></div>
     <label class="lbl" for="f_nome">Nome do lugar *</label><input id="f_nome" value="${esc(ed ? v.nome : '')}" placeholder="Ex.: Livraria Megafauna" autocomplete="off"><p class="err" id="e_nome"></p>
     <p class="lbl">Categoria *</p>${optsHTML('cat', CATS.map(c => [c.k, c.s, c.c]), ed || F.cat ? v.cat : '')}<p class="hint" id="catHint"></p><p class="err" id="e_cat"></p>
     <label class="lbl" for="f_of">O que tem lá <small>(o prato, o serviço, a exposição…)</small></label><input id="f_of" value="${esc(v.oferece)}" placeholder="Ex.: rodízio de massas, exposição de fotografia">
     <div class="two"><div><label class="lbl" for="f_end">Endereço ou bairro</label><input id="f_end" value="${esc(v.endereco)}" placeholder="Ex.: Pinheiros"></div>
       <div><label class="lbl" for="f_cid">Cidade</label><input id="f_cid" value="${esc(v.cidade)}" placeholder="Ex.: São Paulo"></div></div>
-    <details class="more"${(!loc && ed) || !map ? ' open' : ''}><summary>Não achou na busca? Marque a localização com um link</summary>
+    <details class="more"${!loc && ed ? ' open' : ''}><summary>Não achou na busca? Cole o link do Google Maps</summary>
       <input id="f_loc" value="" placeholder="Cole um link do Google Maps ou as coordenadas" autocomplete="off" style="margin-top:8px"><p class="hint" id="locSt"></p></details>
     <p class="lbl">Quanto tempo pede <small>(com a ida e a volta)</small></p>${optsHTML('tempo', TEMPO.map(t => [t.k, t.n]), v.tempo)}
     <p class="lbl">Quanto custa</p>${optsHTML('custo', CUSTO.map((c, i) => [String(i), c.n + (i ? ' (' + c.s + ')' : '')]), v.custo == null ? '' : String(v.custo))}
@@ -584,29 +590,34 @@ function openForm(p) {
   const thumbs = () => { $('#thumbs').innerHTML = fotos.map(f => `<div class="tb"><img data-ph="${esc(f)}" alt=""><button type="button" data-s="rmf" data-f="${esc(f)}" aria-label="Remover foto">×</button></div>`).join('') +
     (canPhoto && fotos.length < 8 ? '<label class="tb add2" aria-label="Adicionar fotos">+<input type="file" id="fotoIn" accept="image/*" multiple></label>' : '');
     hydrate($('#thumbs')); if (!canPhoto) $('#fotoSt').textContent = 'As fotos funcionam depois de configurar a conta Google (LEIA-ME).'; }; thumbs();
-  /* busca de lugares do Google */
-  (async () => {
-    if (!map) return;
+  /* busca gratuita de lugares (OpenStreetMap / Nominatim): uma busca por toque */
+  let geoList = [], lastGeo = 0;
+  async function geoSearch() {
+    const out = $('#geoRes'), q = g('f_q') || [g('f_nome'), g('f_cid')].filter(Boolean).join(', ');
+    if (!q) { out.innerHTML = '<p class="hint">Digite o nome do lugar pra buscar.</p>'; $('#f_q').focus(); return; }
+    if (Date.now() - lastGeo < 1200) return; lastGeo = Date.now();
+    out.innerHTML = '<p class="hint">Buscando…</p>';
+    const c = myPos || lastPos;
+    let url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=6&accept-language=pt-BR&q=' + encodeURIComponent(q);
+    if (c) url += `&viewbox=${c.lng - 1},${c.lat + 1},${c.lng + 1},${c.lat - 1}`;
     try {
-      const { PlaceAutocompleteElement } = await google.maps.importLibrary('places');
-      const pac = new PlaceAutocompleteElement({}); pac.setAttribute('placeholder', 'Buscar lugar no Google');
-      if (myPos) try { pac.locationBias = { center: myPos, radius: 50000 }; } catch {}
-      $('#pacHost', sheet)?.appendChild(pac);
-      const onPick = async place => {
-        try {
-          await place.fetchFields({ fields: ['displayName', 'formattedAddress', 'location', 'googleMapsURI', 'addressComponents', 'types', 'primaryType'] });
-          const comps = place.addressComponents || [], comp = t => comps.find(c => (c.types || []).includes(t))?.longText || '';
-          $('#f_nome').value = place.displayName || g('f_nome'); $('#f_end').value = place.formattedAddress || ''; $('#f_cid').value = comp('locality') || comp('administrative_area_level_2') || comp('administrative_area_level_1') || '';
-          if (place.location) loc = { lat: place.location.lat(), lng: place.location.lng() };
-          placeId = place.id || ''; mapsUrl = httpsOnly(place.googleMapsURI);
-          if (!optVal('cat')) { const k = catFromTypes([place.primaryType, ...(place.types || [])].filter(Boolean)); if (k) { setOpt('cat', k); catHint(); } }
-          showLoc('Achei no Google'); $('#e_nome').textContent = '';
-        } catch (err) { console.error(err); toast('Não consegui buscar os dados desse lugar.'); }
-      };
-      pac.addEventListener('gmp-select', e => onPick(e.placePrediction.toPlace()));
-      pac.addEventListener('gmp-placeselect', e => e.place && onPick(e.place));
-    } catch (err) { console.error(err); $('#pacHost', sheet).innerHTML = '<p class="hint">A busca do Google não carregou. Confira se a "Places API (New)" está ativada (LEIA-ME).</p>'; }
-  })();
+      const r = await fetch(url, { headers: { Accept: 'application/json' } }); if (!r.ok) throw new Error('HTTP ' + r.status);
+      const data = await r.json(); geoList = Array.isArray(data) ? data.slice(0, 6) : [];
+      if (!geoList.length) { out.innerHTML = '<p class="hint warn">Não achei esse lugar. Tente com o bairro ou a cidade junto, ou cole o link do Google Maps mais abaixo.</p>'; return; }
+      out.innerHTML = geoList.map((x, i) => { const a = x.address || {}, d = c && distKm({ lat: +x.lat, lng: +x.lon }, c);
+        return `<button type="button" class="res" data-s="pick" data-i="${i}"><b>${esc(x.name || str(x.display_name).split(',')[0])}</b><span>${esc(addrLine(a) || x.display_name)}${d != null ? ' · ' + esc(fmtDist(d)) : ''}</span></button>`; }).join('') +
+        '<p class="hint">Não é nenhum desses? Abra o lugar no Google Maps, toque em Compartilhar, copie o link e cole em "Não achou na busca?", mais abaixo.</p>';
+    } catch (err) { console.error(err); out.innerHTML = '<p class="hint warn">A busca não respondeu agora. Tente de novo em alguns segundos ou cole o link do Google Maps mais abaixo.</p>'; }
+  }
+  function pickGeo(i) {
+    const x = geoList[i]; if (!x) return; const a = x.address || {};
+    if (!g('f_nome')) $('#f_nome').value = x.name || str(x.display_name).split(',')[0];
+    $('#f_end').value = [a.road && (a.road + (a.house_number ? ', ' + a.house_number : '')), a.suburb || a.neighbourhood || a.city_district].filter(Boolean).join(' – ');
+    $('#f_cid').value = a.city || a.town || a.village || a.municipality || a.county || a.state || '';
+    loc = { lat: +x.lat, lng: +x.lon }; placeId = ''; mapsUrl = '';
+    if (!optVal('cat')) { const k = catFromOSM(x.category, x.type); if (k) { setOpt('cat', k); catHint(); } }
+    $('#geoRes').innerHTML = ''; showLoc('Achei no mapa'); $('#e_nome').textContent = '';
+  }
   async function addFotos(files) {
     const st = $('#fotoSt'), list = [...files].slice(0, 8 - fotos.length);
     for (let i = 0; i < list.length; i++) {
@@ -618,9 +629,12 @@ function openForm(p) {
   }
   onClose = () => { if (!saved) for (const f of added) deletePhoto(f); };
   sheet.oninput = e => { if (e.target.id === 'f_loc') locSt(); };
+  sheet.addEventListener('keydown', e => { if (e.target.id === 'f_q' && e.key === 'Enter') { e.preventDefault(); geoSearch(); } });
   sheet.onchange = e => { if (e.target.id === 'fotoIn' && e.target.files.length) addFotos(e.target.files); if (e.target.closest?.('.opts[data-name=cat]')) catHint(); };
   sheet.onclick = async e => { const b = e.target.closest('[data-s]'); if (!b) return; const s = b.dataset.s;
     if (s === 'close') closeSheet();
+    if (s === 'geo') geoSearch();
+    if (s === 'pick') pickGeo(+b.dataset.i);
     if (s === 'rmf') { const f = b.dataset.f; fotos = fotos.filter(x => x !== f); if (added.includes(f)) { added = added.filter(x => x !== f); deletePhoto(f); } else removed.push(f); thumbs(); }
     if (s === 'save') {
       $('#e_nome').textContent = g('f_nome') ? '' : 'Dê um nome ao lugar.'; $('#e_cat').textContent = optVal('cat') ? '' : 'Escolha uma categoria.';
