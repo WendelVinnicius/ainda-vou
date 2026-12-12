@@ -6,7 +6,7 @@ Seus lugares pra conhecer, num mapa que mostra onde você está, com sugestão d
 
 - **O app** fica hospedado de graça no GitHub Pages (repositório `WendelVinnicius/ainda-vou`).
 - **Mapa, busca, horários e rotas** vêm do Google Maps (projeto "ainda-vou" no Google Cloud). O mapa mostra só os seus lugares: lojas e outros pontos do Google ficam escondidos. Se o Google falhar ou passar da trava de uso, o app troca sozinho pro mapa grátis do OpenStreetMap.
-- **Previsão do tempo:** Open-Meteo (grátis, sem chave).
+- **Previsão do tempo:** Open-Meteo (grátis, sem chave), com as nuvens hora a hora. O **meteograma do CPTEC/INPE** aparece como a imagem oficial, carregada direto do site do CPTEC.
 - **Seus dados:** uma planilha do Google Sheets na sua conta ("Ainda vou – meus lugares", com as abas **Lugares** e **Roteiros**) e as fotos numa pasta do seu Google Drive ("Ainda vou – fotos"). O app só mexe nos arquivos que ele mesmo cria.
 
 ---
@@ -18,8 +18,9 @@ Seus lugares pra conhecer, num mapa que mostra onde você está, com sugestão d
 | **Mapa** | Seus lugares com emoji e cor da categoria. Toque num lugar pra ver o resumo e o botão **Ir até lá**. |
 | **Ir até lá** | Mostra a rota dentro do app, de carro (com o trânsito de agora), a pé ou de transporte público (com linha, horário e passo a passo). Pra navegar com voz, toque em **Navegar no Google Maps**. |
 | **Lugares** | Lista com busca, filtros, favoritos (♥) e os destaques do dia (eventos acabando, lugares pertinho). |
+| **Previsão do tempo** | Toque na temperatura lá em cima, ou em **Previsão do tempo aqui** num lugar. Mostra as próximas horas, como vai estar o céu (nuvens baixas, médias e altas, hora a hora) e os próximos 10 dias. O botão **Meteograma do CPTEC** abre o gráfico oficial da cidade, com zoom. |
 | **O que fazer hoje** | Sugere um lugar da sua lista pensando na previsão do tempo, no horário de funcionamento, em com quem você vai, no tempo e no gasto. Mostra o porquê da sugestão. |
-| **Roteiros** | Vários lugares num passeio de um ou mais dias, na ordem 1, 2, 3. O app mostra o caminho no mapa, o tempo entre as paradas, avisa se algum lugar estará fechado no dia, mostra a previsão e tem a lista do que levar. Dá pra **Compartilhar** (imagem pronta pra mandar pros amigos ou texto com a rota) e **Pôr na agenda**. |
+| **Roteiros** | Vários lugares num passeio de um ou mais dias, na ordem 1, 2, 3. O app mostra o caminho no mapa, o tempo entre as paradas, avisa se algum lugar estará fechado no dia, mostra a previsão e as nuvens no horário das paradas (e o meteograma do CPTEC, se o dia estiver a até 6 dias) e tem a lista do que levar. Dá pra **Compartilhar** (imagem pronta pra mandar pros amigos ou texto com a rota) e **Pôr na agenda**. |
 | **Descobrir** | Ideias de lugares novos perto de você, com nota e horário do Google. O botão **Pedir ideias ao Claude** abre o Claude com um pedido pronto, montado a partir dos seus lugares. |
 
 ### Como os lugares são organizados
@@ -63,7 +64,7 @@ No notebook é igual: abra o endereço no Chrome ou no Edge e use o ícone de in
 - O Google dá por mês, de graça: 10.000 aberturas de mapa, 5.000 rotas com trânsito, 1.000 consultas de horário e busca e 1.000 buscas de ideias.
 - **Trava do app (por mês, em cada aparelho):** 1.500 mapas, 120 buscas de lugar, 120 conferências de horário, 300 rotas e 40 buscas de ideias. Dá pra ver o uso em **Ajustes ⚙**. Passou disso, o app usa a alternativa grátis até o mês virar. Os números ficam em `config.js`.
 - **Alerta por e-mail:** orçamento "Ainda vou - alerta de gastos" de R$ 5/mês (avisa em R$ 2,50, R$ 4,50 e R$ 5).
-- **Previsão do tempo (Open-Meteo)** e **Pedir ideias ao Claude** não usam o Google e não custam nada.
+- **Previsão do tempo (Open-Meteo)**, **meteograma do CPTEC** e **Pedir ideias ao Claude** não usam o Google e não custam nada.
 - **Avaliação de 90 dias:** termina por volta de **10/03/2027**. Antes disso, clique em **Fazer upgrade / Ativar conta completa** no Google Cloud (não cobra nada). Depois do upgrade, dá pra colocar também a trava oficial de cotas do Google.
 
 ---
@@ -82,6 +83,7 @@ Peça ao Claude na conversa do projeto. Ele gera os arquivos novos e você sobe 
 | "O Google recusou o acesso" ao salvar | No Google Cloud, confira se a **Google Sheets API** e a **Google Drive API** estão ativadas. |
 | A rota não aparece | Confira se a **Routes API** está ativada no Google Cloud e se a localização está liberada. |
 | O mapa ficou com outra cara (OpenStreetMap) | É a reserva automática: ou a trava do mês foi atingida, ou o Google recusou a chave. Veja o uso do mês em Ajustes ⚙. |
+| O meteograma não abre | O site do CPTEC às vezes fica fora do ar. Tente mais tarde ou use o link **Abrir o site do CPTEC**. |
 | Não chegam avisos | Ajustes ⚙ → Ligar avisos. No Android, confira se as notificações do app "Ainda vou" estão permitidas. |
 | Mudei um arquivo e nada mudou | Espere 2 minutos e recarregue (no celular, feche e abra o app). |
 

@@ -84,6 +84,8 @@ const IC = {
   heart: svg('<path d="M12 20s-7.2-4.5-9.3-9.1A5.1 5.1 0 0 1 12 6.2a5.1 5.1 0 0 1 9.3 4.7C19.2 15.5 12 20 12 20z"/>'),
   route: svg('<circle cx="6" cy="19" r="2.4"/><circle cx="18" cy="5" r="2.4"/><path d="M8.4 19H16a3.5 3.5 0 0 0 0-7H8a3.5 3.5 0 0 1 0-7h7.6"/>', 20),
   share: svg('<path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>', 20),
+  graf: svg('<path d="M3 3v18h18"/><path d="m7 14 4-4 3 3 6-7"/>', 18),
+  nuvem: svg('<path d="M7 19h10a4 4 0 0 0 .7-7.94A6 6 0 0 0 6.2 11.2 3.9 3.9 0 0 0 7 19z"/>', 18),
   cal: svg('<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/>', 20),
   up: svg('<path d="m6 15 6-6 6 6"/>', 18), down: svg('<path d="m6 9 6 6 6-6"/>', 18),
   map: svg('<path d="m9 4-6 2.2v14L9 18l6 2 6-2.2v-14L15 6z"/><path d="M9 4v14M15 6v14"/>'),
@@ -562,7 +564,7 @@ async function weatherAt(pos) {
   const k = `${pos.lat.toFixed(2)},${pos.lng.toFixed(2)}`, c = WX.get(k); if (c && Date.now() - c.t < 30 * 60e3) return c.p;
   const p = (async () => {
     const u = `https://api.open-meteo.com/v1/forecast?latitude=${pos.lat.toFixed(3)}&longitude=${pos.lng.toFixed(3)}&current=temperature_2m,weather_code,is_day,precipitation` +
-      '&hourly=temperature_2m,precipitation_probability,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=America%2FSao_Paulo&forecast_days=16';
+      '&hourly=temperature_2m,precipitation_probability,weather_code,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=America%2FSao_Paulo&forecast_days=16';
     const r = await fetch(u); if (!r.ok) throw new Error('tempo ' + r.status); return r.json();
   })();
   WX.set(k, { t: Date.now(), p }); p.catch(() => WX.delete(k)); return p;
@@ -1024,7 +1026,7 @@ function openDetail(id, keep = false, back = null) {
     <div class="tags">${tagsHTML(p, true)}</div>
     ${blk('O que tem lá', p.oferece)}${hoursBlock(p)}${eventBlock(p)}${combinaBlock(p)}${blk('Melhor horário', p.epoca)}${blk('Suas anotações', p.obs, true)}
     ${p.status === 'fui' ? blk('Você foi', (p.nota ? '★'.repeat(p.nota) + '☆'.repeat(5 - p.nota) + '  ' : '') + (p.visitadoEm ? 'em ' + fmtDate(p.visitadoEm) : '')) : ''}
-    <div class="links">${links}<a class="btn ghost sm" href="${esc(mapsHref(p))}" target="_blank" rel="noopener">Abrir no Google Maps</a><button class="btn ghost sm" data-s="share">${IC.share} Mandar pra alguém</button></div>
+    <div class="links">${links}${p.lat != null ? `<button class="btn ghost sm" data-s="tempo">${IC.nuvem} Previsão do tempo aqui</button>` : ''}<a class="btn ghost sm" href="${esc(mapsHref(p))}" target="_blank" rel="noopener">Abrir no Google Maps</a><button class="btn ghost sm" data-s="share">${IC.share} Mandar pra alguém</button></div>
     ${g ? '<p class="src">Horário, nota e telefone: Google.</p>' : ''}
     <div id="dAct"></div>`, 'detail', false, keep);
   hydrate(sheet);
@@ -1039,6 +1041,7 @@ function openDetail(id, keep = false, back = null) {
     if (s === 'onmap') { closeSheet(); focusPlace(p); }
     if (s === 'go') goRoute(p);
     if (s === 'addrot') openAddToRoteiro(p);
+    if (s === 'tempo') openTempo({ lat: p.lat, lng: p.lng }, { nome: p.nome, cidade: p.cidade, back: () => openDetail(p.id, false, back) });
     if (s === 'fav') needAuth(() => update({ fav: !p.fav }, p.fav ? 'Saiu dos favoritos.' : 'Favoritado!', b));
     if (s === 'gref') { b.disabled = true; b.textContent = 'Conferindo…'; refreshGoogle(p, 0).then(() => { if (openId === p.id) openDetail(p.id, true, back); }); }
     if (s === 'tag') { F = { ...F, tag: b.dataset.t, st: 'todos' }; closeSheet(); setTab('lugares'); render(); }
@@ -1420,7 +1423,7 @@ function openRoteiro(id, di = 0, keep = false) {
     <div class="days" role="tablist">${r.dias.map((d, i) => `<button class="day${i === di ? ' on' : ''}" data-s="dia" data-i="${i}" role="tab" aria-selected="${i === di}"><b>Dia ${i + 1}</b><small>${d.d ? esc(diaCurto(d.d)) : 'sem data'}</small></button>`).join('')}<button class="day add" data-s="novodia">＋ Dia</button></div>
     <div class="dpanel" style="--c:${cor}">
       <div class="two"><div><label class="lbl" for="r_data">Data</label><input id="r_data" type="date" data-f="data" value="${esc(dia.d)}"></div><div><label class="lbl" for="r_tit">Nome do dia <small>(opcional)</small></label><input id="r_tit" data-f="titulo" value="${esc(dia.t)}" placeholder="Ex.: Centro histórico" maxlength="60"></div></div>
-      <p class="rwx" id="rwx">${dia.d ? '' : 'Escolha a data pra ver a previsão do tempo e conferir os horários.'}</p>
+      <div class="rwx" id="rwx">${dia.d ? '' : 'Escolha a data pra ver a previsão do tempo e conferir os horários.'}</div>
       <p class="lbl">Como vocês vão</p>${optsHTML('modo', MODOS.map(m => [m.k, m.e + ' ' + (m.k === 'transporte' ? 'Transporte' : m.n)]), r.modo, { toggle: false })}
       <div class="linha">${st.length ? st.map(stopRow).join('') : '<p class="hint">Nenhuma parada nesse dia ainda.</p>'}</div>
       <div class="row tools"><button class="btn sm" data-s="addstop">＋ Adicionar lugares</button>${st.length > 2 ? '<button class="btn ghost sm" data-s="ordem">Organizar pelo caminho</button>' : ''}${st.length ? `<button class="btn ghost sm" data-s="mapa">${IC.map} Ver no mapa</button>` : ''}</div>
@@ -1441,7 +1444,14 @@ function openRoteiro(id, di = 0, keep = false) {
   const datas = r.dias.map(d => d.d).filter(d => d && daysLeft(d) >= 0 && daysLeft(d) <= 15);
   if (datas.length) weatherAt({ lat: pos.lat, lng: pos.lng }).then(w => {
     if (sheet.dataset.rid !== id) return;
-    const wd = dia.d ? wxDay(w, dia.d) : null, el = $('#rwx'); if (el && wd) el.innerHTML = `<b>${esc(wd.n)}</b>: ${esc(wxDayTxt(wd))}. <small>Previsão: Open-Meteo</small>`;
+    const wd = dia.d ? wxDay(w, dia.d) : null, el = $('#rwx');
+    if (el && wd) {
+      const hs = st.map(x => x.h).filter(Boolean).sort(), n = daysLeft(dia.d);
+      const win = hs.length ? [Math.max(CEU_H0, +hs[0].slice(0, 2)), Math.min(CEU_H1 + 1, Math.max(+hs[0].slice(0, 2) + 1, +hs[hs.length - 1].slice(0, 2) + 2))] : null;
+      const ceu = ceuHTML(w, dia.d, win);
+      el.innerHTML = `<p><b>${esc(wd.n)}</b>: ${esc(wxDayTxt(wd))}.</p>${ceu ? `${ceu}<p class="ceu-txt">${esc(ceuTexto(w, dia.d, win))}</p>${ceuLegenda()}` : ''}
+        ${n >= 0 && n <= 6 ? `<button class="btn ghost sm mgbtn" data-s="mg">${IC.graf} Meteograma do CPTEC</button>` : ''}<p class="src">Previsão e nuvens: Open-Meteo.${win ? ' A faixa colorida marca o horário das paradas.' : ''}</p>`;
+    }
     const wxs = datas.map(d => wxDay(w, d)).filter(Boolean), sg = $('#rsug'); if (sg) sg.innerHTML = sugLevar(r, wxs).map(t => `<button class="chip sm" data-s="sug" data-t="${esc(t)}">${esc(t)}</button>`).join('');
   }).catch(() => {});
   else if (dia.d) { const n = daysLeft(dia.d); $('#rwx').textContent = n < 0 ? 'Esse dia já passou.' : 'A previsão do tempo aparece quando faltarem 16 dias ou menos.'; }
@@ -1468,6 +1478,7 @@ function openRoteiro(id, di = 0, keep = false) {
     if (s === 'addstop') openPicker(r, di);
     if (s === 'ordem') { if (orderShortest(r, di)) { save(); toast('Organizei pelo caminho mais curto. Confira os horários.'); } else toast('As paradas já estão no caminho mais curto.'); }
     if (s === 'mapa') showRoteiroMap(r, di);
+    if (s === 'mg') openMeteograma(pos, st.find(x => x.p.lat != null)?.p.cidade);
     if (s === 'calc') { b.disabled = true; b.textContent = 'Calculando…'; dayRoute(r, di).then(() => openRoteiro(id, di, true), err => { b.disabled = false; b.textContent = 'Calcular o tempo entre as paradas'; toast(errMsg(err)); }); }
     if (s === 'additem') { const inp = $('#r_item'), t = inp.value.trim(); if (!t) { inp.focus(); return; } r.levar.push({ t: t.slice(0, 60), ok: false }); save(); setTimeout(() => $('#r_item')?.focus(), 80); }
     if (s === 'sug') { r.levar.push({ t: b.dataset.t, ok: false }); save(); }
@@ -1642,23 +1653,150 @@ async function openShare(r) {
   } catch (e) { console.error(e); if ($('#shp')) $('#shp').innerHTML = '<p class="hint warn">Não consegui montar a imagem.</p>'; }
 }
 
+/* ---------- céu hora a hora (nuvens do Open-Meteo, grátis) ----------
+   Nuvens baixas e médias fecham o céu e deixam o dia cinza; as altas são um véu fino e o sol aparece. */
+const CEU_H0 = 6, CEU_H1 = 21;
+function ceuNome(cinza, alta = 0, noite = false) {
+  if (cinza < 20) return alta >= 60 ? { k: 'veu', n: noite ? 'Nuvens altas e finas' : 'Sol com véu de nuvens altas' } : { k: 'aberto', n: 'Céu aberto' };
+  if (cinza < 45) return { k: 'poucas', n: 'Poucas nuvens' };
+  if (cinza < 75) return { k: 'parcial', n: 'Parcialmente nublado' };
+  return { k: 'nublado', n: 'Nublado' };
+}
+function ceuHora(H, i) {
+  const lo = H.cloud_cover_low?.[i], mi = H.cloud_cover_mid?.[i], hi = H.cloud_cover_high?.[i], tot = H.cloud_cover?.[i];
+  if (lo == null && tot == null) return null;
+  const cinza = lo == null ? tot : Math.max(lo, mi ?? 0), h = +str(H.time[i]).slice(11, 13);
+  return { lo, mi, hi, cinza, ...ceuNome(cinza, hi ?? 0, h >= 19 || h < 6) };
+}
+function ceuMedia(H, day, a, b) {
+  const v = []; for (let h = a; h < b; h++) { const i = H.time.indexOf(`${day}T${pad(h)}:00`); const c = i >= 0 ? ceuHora(H, i) : null; if (c) v.push(c); }
+  if (!v.length) return null; const m = k => v.reduce((s, c) => s + (c[k] ?? 0), 0) / v.length;
+  return ceuNome(m('cinza'), m('hi'), a >= 18);
+}
+function ceuTexto(d, day, win = null) {
+  const H = d?.hourly; if (!H?.cloud_cover_low) return '';
+  const per = [['De manhã', 7, 12], ['À tarde', 12, 18], ['À noite', 18, 22]].map(([n, a, b]) => { const c = ceuMedia(H, day, a, b); return c && { p: n, ...c }; }).filter(Boolean);
+  let t = '';
+  if (win) { const c = ceuMedia(H, day, win[0], win[1]); if (c) t += `No horário do roteiro (${win[0]}h às ${win[1]}h): ${c.n.toLowerCase()}. `; }
+  if (per.length > 1 && per.every(x => x.k === per[0].k)) return t + `${per[0].n} o dia todo.`;
+  return t + per.map(x => `${x.p}, ${x.n.toLowerCase()}.`).join(' ');
+}
+const ceuCor = v => { const a = [90, 180, 240], b = [158, 161, 180], t = Math.min(1, Math.max(0, (v ?? 0) / 100)); return `rgb(${a.map((x, i) => Math.round(x + (b[i] - x) * t)).join(' ')})`; };
+function ceuHTML(d, day, win = null) {
+  const H = d?.hourly; if (!H?.cloud_cover_low || !H.time.includes(`${day}T12:00`)) return '';
+  const pc = v => (Math.min(100, Math.max(0, v ?? 0)) / 100 * .92).toFixed(2), cols = [];
+  for (let h = CEU_H0; h <= CEU_H1; h++) {
+    const i = H.time.indexOf(`${day}T${pad(h)}:00`), c = i >= 0 ? ceuHora(H, i) : null, on = win && h >= win[0] && h < win[1];
+    const tip = c ? `${h}h: ${c.n.toLowerCase()} (nuvens baixas ${Math.round(c.lo ?? 0)}%, médias ${Math.round(c.mi ?? 0)}%, altas ${Math.round(c.hi ?? 0)}%)` : `${h}h: sem dados`;
+    cols.push(`<div class="ch${on ? ' on' : ''}" title="${esc(tip)}"><i class="c0" style="background:${c ? ceuCor(c.cinza) : 'var(--soft)'}"></i><i class="c1" style="--a:${pc(c?.hi)}"></i><i class="c2" style="--a:${pc(c?.mi)}"></i><i class="c3" style="--a:${pc(c?.lo)}"></i>${win ? '<b></b>' : ''}<small>${h % 3 === 0 ? h + 'h' : ''}</small></div>`);
+  }
+  return `<div class="ceu${win ? ' w' : ''}" role="img" aria-label="${esc('Nuvens hora a hora. ' + ceuTexto(d, day, win))}"><div class="ceu-rot" aria-hidden="true"><span>Céu</span><span>Altas</span><span>Médias</span><span>Baixas</span>${win ? '<span></span>' : ''}<span></span></div><div class="ceu-hrs" aria-hidden="true">${cols.join('')}</div></div>`;
+}
+const ceuLegenda = () => '<p class="ceu-leg"><span><i class="c3"></i>Baixas: deixam o dia cinza</span><span><i class="c2"></i>Médias: escondem o sol</span><span><i class="c1"></i>Altas: véu fino, o sol aparece</span></p>';
+
+/* ---------- meteograma do CPTEC/INPE (imagem oficial, direto do site deles) ---------- */
+const CPTEC_API = 'https://www.cptec.inpe.br/api/', CPTEC_MG = 'https://s1.cptec.inpe.br/grafico/Modelos/WRF/GHT/meteogramas/PPN/';
+async function cptecCidade(pos, nome) {
+  const key = `${pos.lat.toFixed(2)},${pos.lng.toFixed(2)}|${fold(nome || '')}`, m = store.cptec || (store.cptec = {});
+  if (m[key]) return m[key];
+  const get = async q => { const r = await fetch(CPTEC_API + q); if (!r.ok) throw new Error('cptec ' + r.status); return r.json(); };
+  const g = await get(`default-geo-forecast?latitude=${pos.lat.toFixed(4)}&longitude=${pos.lng.toFixed(4)}`);
+  let c = g?.id_cidade ? { id: g.id_cidade, nome: g.cidade, uf: g.uf } : null;
+  /* o CPTEC acha a sede de cidade mais perto; se o lugar é de outra cidade, procura ela pelo nome */
+  if (nome && g?.uf && fold(nome) !== fold(g.cidade || '')) {
+    try { const o = await get(`forecast-input?city=${encodeURIComponent(`${nome}, ${g.uf}`)}`); if (o?.id_cidade) c = { id: o.id_cidade, nome: o.cidade, uf: o.uf }; } catch {}
+  }
+  if (!c) throw new Error('cptec');
+  const ks = Object.keys(m); if (ks.length >= 80) delete m[ks[0]];
+  m[key] = c; cache.set(store); return c;
+}
+function openMeteograma(pos, nome) {
+  if (!pos || pos.lat == null) { toast('Não sei onde fica esse lugar.'); return; }
+  $('#mgv')?.remove();
+  const prev = document.activeElement, v = document.createElement('div');
+  v.id = 'mgv'; v.className = 'mgv'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-modal', 'true'); v.setAttribute('aria-labelledby', 'mgvT');
+  v.innerHTML = `<div class="mgh"><div><h2 id="mgvT">Meteograma do CPTEC</h2><p id="mgvC">Procurando a cidade…</p></div><button class="x" data-s="mgx" aria-label="Fechar o meteograma">×</button></div>
+    <div class="mgz" id="mgz"><p class="hint">Carregando…</p></div>
+    <div class="mgb"><button class="mini" data-s="zout" aria-label="Diminuir o zoom">−</button><button class="mini" data-s="zin" aria-label="Aumentar o zoom">+</button><small>Afaste dois dedos ou toque duas vezes pra dar zoom.</small></div>
+    <p class="mgn">Cada dia no gráfico começa às 21h do dia anterior, no horário de Brasília: o CPTEC usa o horário de Greenwich, 3 horas à frente. O gráfico mostra cerca de 6 dias. Nas nuvens, azul são as baixas, verde as médias e laranja as altas.</p>
+    <p class="src">Fonte: CPTEC/INPE, modelo regional WRF. É a previsão da cidade, não do ponto exato. <a href="https://www.cptec.inpe.br/" target="_blank" rel="noopener">Abrir o site do CPTEC</a></p>`;
+  document.body.append(v);
+  let z = null;
+  const fora = [...document.body.children].filter(e => e !== v && !e.inert); fora.forEach(e => { e.inert = true; });
+  const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close(); } };
+  const close = () => { removeEventListener('keydown', onKey, true); fora.forEach(e => { e.inert = false; }); v.remove(); prev?.focus?.({ preventScroll: true }); };
+  addEventListener('keydown', onKey, true);
+  v.addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (!b) return; const s = b.dataset.s; if (s === 'mgx') close(); if (s === 'zin') z?.by(1.5); if (s === 'zout') z?.by(1 / 1.5); });
+  setTimeout(() => v.querySelector('.x')?.focus(), 30);
+  const falha = t => { if (!v.isConnected) return; $('#mgz').innerHTML = `<p class="hint warn">${t}</p>`; };
+  cptecCidade(pos, nome).then(c => {
+    if (!v.isConnected) return;
+    $('#mgvC').textContent = `${c.nome}, ${c.uf}`;
+    const t = new Date(), ver = `${t.getUTCFullYear()}${pad(t.getUTCMonth() + 1)}${pad(t.getUTCDate())}${Math.floor(t.getUTCHours() / 6)}`, img = new Image();
+    img.alt = `Meteograma do CPTEC para ${c.nome}, ${c.uf}: chuva, temperatura, umidade, vento, pressão e nuvens nos próximos dias.`; img.draggable = false;
+    img.onload = () => { if (!v.isConnected) return; const box = $('#mgz'); box.innerHTML = ''; box.append(img); box.classList.add('ok'); z = zoomer(box, img); };
+    img.onerror = () => falha('O CPTEC não mandou o gráfico agora. Tente de novo daqui a pouco ou abra o site do CPTEC.');
+    img.src = `${CPTEC_MG}${c.id}.png?v=${ver}`;
+  }, () => { if (v.isConnected) $('#mgvC').textContent = ''; falha('Não consegui falar com o CPTEC agora. Confira a internet e tente de novo.'); });
+}
+/* zoom com dois dedos, arrastar, toque duplo e rodinha do mouse */
+function zoomer(box, img) {
+  let s = 1, x = 0, y = 0, st = null, tap = 0; const pts = new Map();
+  const set = () => { s = Math.min(5, Math.max(1, s)); const w = box.clientWidth, h = box.clientHeight; x = Math.min(0, Math.max(w - w * s, x)); y = Math.min(0, Math.max(h - h * s, y)); img.style.transform = `translate(${x}px,${y}px) scale(${s})`; box.classList.toggle('zoom', s > 1.01); };
+  const at = (ns, cx, cy) => { const k = Math.min(5, Math.max(1, ns)) / s; x = cx - k * (cx - x); y = cy - k * (cy - y); s *= k; set(); };
+  const rel = e => { const r = box.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  const snap = () => { st = { s, x, y, a: [...pts.values()].map(p => [...p]) }; };
+  box.addEventListener('pointerdown', e => {
+    try { box.setPointerCapture(e.pointerId); } catch {}
+    pts.set(e.pointerId, rel(e)); snap();
+    if (pts.size === 1) { const t = Date.now(); if (t - tap < 320) { const [cx, cy] = rel(e); at(s > 1.2 ? 1 : 2.5, cx, cy); tap = 0; snap(); } else tap = t; }
+  });
+  box.addEventListener('pointermove', e => {
+    if (!pts.has(e.pointerId) || !st) return; pts.set(e.pointerId, rel(e)); const a = [...pts.values()], b = st.a;
+    if (a.length >= 2 && b.length >= 2) {
+      const d0 = Math.hypot(b[0][0] - b[1][0], b[0][1] - b[1][1]) || 1, d1 = Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]);
+      const m0 = [(b[0][0] + b[1][0]) / 2, (b[0][1] + b[1][1]) / 2], m1 = [(a[0][0] + a[1][0]) / 2, (a[0][1] + a[1][1]) / 2];
+      const ns = Math.min(5, Math.max(1, st.s * d1 / d0)), u = (m0[0] - st.x) / st.s, w = (m0[1] - st.y) / st.s;
+      s = ns; x = m1[0] - ns * u; y = m1[1] - ns * w; set();
+    } else if (a.length === 1 && b.length === 1) { x = st.x + a[0][0] - b[0][0]; y = st.y + a[0][1] - b[0][1]; set(); }
+  });
+  const up = e => { pts.delete(e.pointerId); snap(); };
+  box.addEventListener('pointerup', up); box.addEventListener('pointercancel', up);
+  box.addEventListener('wheel', e => { e.preventDefault(); const [cx, cy] = rel(e); at(s * (e.deltaY < 0 ? 1.2 : 1 / 1.2), cx, cy); }, { passive: false });
+  addEventListener('resize', () => box.isConnected && set());
+  set();
+  return { by: k => at(s * k, box.clientWidth / 2, box.clientHeight / 2) };
+}
+
 /* ---------- previsão do tempo no topo ---------- */
 async function loadWeatherChip() {
   const el = $('#wxChip'); if (!el) return;
   try { const w = wxNow(await weatherAt(aquiPos())); if (!w) return; el.innerHTML = `<span aria-hidden="true">${w.e}</span>${w.temp}°`; el.hidden = false; el.setAttribute('aria-label', `Previsão do tempo: ${w.temp} graus, ${w.n.toLowerCase()}`); } catch {}
 }
-async function openTempo() {
-  openSheet(head('Previsão do tempo') + '<div id="tp"><p class="hint">Carregando…</p></div>', 'tempo');
-  sheet.onclick = e => { if (e.target.closest('[data-s=close]')) closeSheet(); };
+async function openTempo(pos = aquiPos(), o = {}) {
+  openSheet(`<div class="sh">${o.back ? '<button class="btn ghost sm voltar" data-s="voltar">‹ Voltar</button>' : ''}<h2>${o.nome ? `Tempo em ${esc(o.nome)}` : 'Previsão do tempo'}</h2><button class="x" data-s="close" aria-label="Fechar">×</button></div><div id="tp"><p class="hint">Carregando…</p></div>`, 'tempo');
+  let d = null, dia = '';
+  const showCeu = () => { const el = $('#ceuBox'); if (!el || !d) return; el.innerHTML = ceuHTML(d, dia) + `<p class="ceu-txt">${esc(ceuTexto(d, dia))}</p>`;
+    sheet.querySelectorAll('[data-s=cdia]').forEach(b => { const on = b.dataset.d === dia; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); };
+  sheet.onclick = e => { const b = e.target.closest('[data-s]'); if (!b) return; const s = b.dataset.s;
+    if (s === 'close') closeSheet(); if (s === 'voltar') o.back?.();
+    if (s === 'cdia') { dia = b.dataset.d; showCeu(); }
+    if (s === 'mg') openMeteograma(pos, o.cidade); };
   try {
-    const d = await weatherAt(aquiPos()), w = wxNow(d); if (!w || sheet.dataset.kind !== 'tempo') return;
+    d = await weatherAt(pos); const w = wxNow(d); if (!w || sheet.dataset.kind !== 'tempo') return;
     const H = d.hourly, hrs = [];
     for (let i = w.i0; i < Math.min(H.time.length, w.i0 + 12); i++) { const h = H.time[i].slice(11, 16), hh = +h.slice(0, 2), x = wxInfo(H.weather_code[i], hh >= 6 && hh < 19 ? 1 : 0);
       hrs.push(`<div class="hr"><small>${i === w.i0 ? 'Agora' : h}</small><span>${x.e}</span><b>${Math.round(H.temperature_2m[i])}°</b><small class="pp">${H.precipitation_probability[i] ?? 0}%</small></div>`); }
     const days = d.daily.time.slice(0, 10).map((t, i) => { const x = wxDay(d, t); return `<li><span class="dd">${i === 0 ? 'Hoje' : i === 1 ? 'Amanhã' : esc(cap(diaCurto(t)))}</span><span>${x.e}</span><span class="dn2">${esc(x.n)}</span><b>${x.max}°</b><span class="mn">${x.min}°</span><span class="pp">${x.prob}%</span></li>`; }).join('');
-    $('#tp').innerHTML = `<div class="tpnow"><span class="tpe">${w.e}</span><div><b>${w.temp}°</b><span>${esc(w.n)}${myPos ? ' onde você está' : ''}</span></div></div>
-      <div class="hrs2" tabindex="0" aria-label="Próximas horas">${hrs.join('')}</div><ul class="days10">${days}</ul>
-      <p class="src">Previsão: Open-Meteo, com dados abertos de serviços meteorológicos. A porcentagem é a chance de chuva.</p>`;
+    const dias = d.daily.time.slice(0, 7); dia = new Date().getHours() >= 18 && dias[1] ? dias[1] : dias[0];
+    const chips = dias.map((t, i) => `<button class="chip sm" data-s="cdia" data-d="${t}" aria-pressed="false">${i === 0 ? 'Hoje' : i === 1 ? 'Amanhã' : esc(cap(diaCurto(t)))}</button>`).join('');
+    $('#tp').innerHTML = `<div class="tpnow"><span class="tpe">${w.e}</span><div><b>${w.temp}°</b><span>${esc(w.n)}${o.nome ? ' agora' : myPos ? ' onde você está' : ''}</span></div></div>
+      <div class="hrs2" tabindex="0" aria-label="Próximas horas">${hrs.join('')}</div>
+      <h3 class="fsec">Como vai estar o céu</h3><div class="dchips" role="group" aria-label="Escolha o dia">${chips}</div><div id="ceuBox"></div>${ceuLegenda()}
+      <button class="btn ghost sm mgbtn" data-s="mg">${IC.graf} Meteograma do CPTEC</button>
+      <h3 class="fsec">Próximos 10 dias</h3><ul class="days10">${days}</ul>
+      <p class="src">Previsão e nuvens: Open-Meteo, com dados abertos de serviços meteorológicos. A porcentagem é a chance de chuva.</p>`;
+    showCeu();
   } catch { if ($('#tp')) $('#tp').innerHTML = '<p class="hint warn">Não consegui carregar a previsão agora.</p>'; }
 }
 
