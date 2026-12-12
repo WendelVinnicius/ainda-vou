@@ -1,6 +1,6 @@
 /* Ainda vou — guarda os arquivos do app no aparelho pra abrir rápido e funcionar sem internet,
    e manda o resumo diário de avisos (eventos acabando, roteiros de hoje e de amanhã) com o app fechado. */
-const CACHE = 'aindavou-v7', DADOS = 'aindavou-dados';
+const CACHE = 'aindavou-v8', DADOS = 'aindavou-dados';
 const SHELL = ['./', './index.html', './style.css', './app.js', './config.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

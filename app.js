@@ -974,7 +974,7 @@ function openFilters() {
 /* ---------- busca do Google (autocompletar) usada no cadastro e nos roteiros ---------- */
 async function attachAutocomplete(host, onPick, fallback) {
   if (!host) return false;
-  if (!gOk() || !podeUsar('buscas')) { fallback?.(); return false; }
+  if (!gOk() || !podeUsar('buscas')) { fallback?.(gOk() ? 'limite' : 'semgoogle'); return false; }
   try {
     const { PlaceAutocompleteElement } = await placesLib();
     const pac = new PlaceAutocompleteElement({}); pac.setAttribute('placeholder', 'Buscar lugar no Google');
@@ -984,9 +984,9 @@ async function attachAutocomplete(host, onPick, fallback) {
     const pick = async place => { try { await place.fetchFields({ fields: [...G_BASE, ...G_INFO] }); onPick(place); } catch (err) { console.error(err); toast('Não consegui buscar os dados desse lugar.'); } };
     pac.addEventListener('gmp-select', e => pick(e.placePrediction.toPlace()));
     pac.addEventListener('gmp-placeselect', e => e.place && pick(e.place));
-    pac.addEventListener('gmp-error', () => { pac.remove(); fallback?.(); });
+    pac.addEventListener('gmp-error', e => { console.warn('Caixa de sugestões do Google falhou:', e?.error || e); pac.remove(); fallback?.('erro'); });
     return true;
-  } catch (err) { console.error(err); fallback?.(); return false; }
+  } catch (err) { console.warn('Caixa de sugestões do Google não abriu:', err); fallback?.(err?.code === 'semgoogle' ? 'semgoogle' : 'erro'); return false; }
 }
 
 /* ---------- detalhe de um lugar ---------- */
@@ -1104,21 +1104,35 @@ function openForm(p, preset = null) {
   const thumbs = () => { $('#thumbs').innerHTML = fotos.map(f => `<div class="tb"><img data-ph="${esc(f)}" alt=""><button type="button" data-s="rmf" data-f="${esc(f)}" aria-label="Remover foto">×</button></div>`).join('') +
     (canPhoto && fotos.length < 8 ? '<label class="tb add2" aria-label="Adicionar fotos">+<input type="file" id="fotoIn" accept="image/*" multiple></label>' : '');
     hydrate($('#thumbs')); if (!canPhoto) $('#fotoSt').textContent = 'As fotos funcionam depois de configurar a conta Google (LEIA-ME).'; }; thumbs();
-  attachAutocomplete($('#pacHost', sheet), place => {
+  const fillGoogle = place => {
     const x = fromGoogle(place);
     $('#f_nome').value = x.nome || g('f_nome'); $('#f_end').value = x.endereco; $('#f_cid').value = x.cidade;
     if (x.lat != null) loc = { lat: x.lat, lng: x.lng }; placeId = x.placeId; mapsUrl = x.mapsUrl; google = x.google;
     if (!optVal('cat') && x.cat) { setOpt('cat', x.cat); catHint(); }
     const oi = openInfo(google); showLoc('Achei no Google' + (oi ? `. ${oi.label}` : '')); $('#e_nome').textContent = '';
-  }, () => { $('#osmSrch').hidden = false; });
+  };
+  const POR_QUE = { semgoogle: 'O Google não carregou neste aparelho agora, então a busca usa o OpenStreetMap, que conhece menos lugares.', limite: 'A trava de buscas do Google deste mês chegou ao limite neste aparelho. Até o mês virar, a busca usa o OpenStreetMap, que conhece menos lugares.' };
+  attachAutocomplete($('#pacHost', sheet), fillGoogle, why => { $('#osmSrch').hidden = false; if (POR_QUE[why]) $('#geoRes').innerHTML = `<p class="hint">${POR_QUE[why]}</p>`; });
   /* busca gratuita (OpenStreetMap), se o Google não estiver disponível */
-  let geoList = [], lastGeo = 0;
+  let geoList = [], gList = [], lastGeo = 0;
   async function geoSearch() {
     const out = $('#geoRes'), q = g('f_q') || [g('f_nome'), g('f_cid')].filter(Boolean).join(', ');
     if (!q) { out.innerHTML = '<p class="hint">Digite o nome do lugar pra buscar.</p>'; $('#f_q').focus(); return; }
     if (Date.now() - lastGeo < 1200) return; lastGeo = Date.now();
     out.innerHTML = '<p class="hint">Buscando…</p>';
     const c = myPos || lastPos;
+    /* primeiro a busca do Google (dentro da trava de buscas); se não der, o OpenStreetMap */
+    if (gOk() && gastar('buscas')) {
+      try {
+        const { Place } = await placesLib();
+        const { places: res } = await Place.searchByText({ textQuery: q, fields: ['id', ...G_BASE, ...G_INFO], ...(c ? { locationBias: { center: c, radius: 50000 } } : {}), maxResultCount: 6, language: 'pt-BR', region: 'br' });
+        gList = res || [];
+        if (!gList.length) { out.innerHTML = '<p class="hint warn">O Google não achou esse lugar. Confira o nome ou ponha o bairro e a cidade junto.</p>'; return; }
+        out.innerHTML = gList.map((pl, i) => { const x = fromGoogle(pl), d = c && x.lat != null ? distKm({ lat: x.lat, lng: x.lng }, c) : null;
+          return `<button type="button" class="res" data-s="gpick" data-i="${i}"><b>${esc(x.nome)}</b><span>${esc(x.endereco)}${d != null ? ', ' + esc(fmtDist(d)) : ''}</span></button>`; }).join('');
+        return;
+      } catch (err) { console.warn('Busca do Google falhou, usando o OpenStreetMap:', err); }
+    }
     let url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=6&accept-language=pt-BR&q=' + encodeURIComponent(q);
     if (c) url += `&viewbox=${c.lng - 1},${c.lat + 1},${c.lng + 1},${c.lat - 1}`;
     try {
@@ -1155,6 +1169,7 @@ function openForm(p, preset = null) {
     if (s === 'close') closeSheet();
     if (s === 'geo') geoSearch();
     if (s === 'pick') pickGeo(+b.dataset.i);
+    if (s === 'gpick') { const pl = gList[+b.dataset.i]; if (pl) { fillGoogle(pl); $('#geoRes').innerHTML = ''; } }
     if (s === 'addtag') { const inp = $('#f_tags'); inp.value = (inp.value.trim() + ' #' + b.dataset.t).trim(); b.remove(); }
     if (s === 'rmf') { const f = b.dataset.f; fotos = fotos.filter(x => x !== f); if (added.includes(f)) { added = added.filter(x => x !== f); deletePhoto(f); } else removed.push(f); thumbs(); }
     if (s === 'save') {
