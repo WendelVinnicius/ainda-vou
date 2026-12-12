@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#ffd23f">
+<meta name="theme-color" content="#FFC21A">
 <meta name="description" content="Seus lugares pra conhecer, no mapa.">
 <title>Ainda vou</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -11,40 +11,48 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;700&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;700&family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <link rel="stylesheet" href="style.css">
 </head>
-<body data-view="mapa">
+<body data-tab="mapa">
 
 <header class="top">
   <div class="brand">
     <h1>Ainda vou</h1>
     <p id="stats">Carregando…</p>
   </div>
+  <button class="wx" id="wxChip" data-act="wx" hidden></button>
   <button class="sync" id="sync" data-act="sync" hidden></button>
   <button class="icon" data-act="settings" aria-label="Ajustes">
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
   </button>
 </header>
 
 <div class="toolbar">
   <div class="bar">
     <label class="search"><span class="sr">Buscar</span>
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-      <input id="q" type="search" placeholder="Buscar nos seus lugares" autocomplete="off">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="q" type="search" placeholder="Buscar lugar, bairro ou #hashtag" autocomplete="off">
     </label>
     <button class="btn ghost fbtn" data-act="filters">Filtros <span class="badge" id="fcount"></span></button>
   </div>
-  <div class="chips" id="cats" role="toolbar" aria-label="Categorias"></div>
+  <div class="chips" id="cats" role="toolbar" aria-label="Atalhos e categorias"></div>
 </div>
 
 <div class="note" id="note" hidden><p id="noteTx"></p><button class="x sm" data-act="hideNote" aria-label="Fechar aviso">×</button></div>
 
 <main class="main">
-  <section class="pane list-pane" id="listPane" aria-label="Lista de lugares">
+  <section class="pane list-pane" id="listPane" aria-label="Seus lugares">
+    <div class="lp-head"><div class="seg" role="group" aria-label="Mostrar"><button data-act="st" data-k="quero">Quero ir <small></small></button><button data-act="st" data-k="fui">Já fui <small></small></button></div></div>
+    <div class="today" id="today" hidden></div>
     <p class="lhead" id="lhead"></p>
     <div class="list" id="list" aria-live="polite"></div>
+  </section>
+  <section class="pane rot-pane" id="rotPane" aria-label="Roteiros">
+    <div class="rp-head"><h2>Roteiros</h2><button class="btn sm" data-act="newrot">＋ Novo roteiro</button></div>
+    <p class="rp-sub">Passeios com vários lugares, em um ou mais dias.</p>
+    <div class="rlist" id="rotList"></div>
   </section>
   <section class="pane map-pane" id="mapPane" aria-label="Mapa">
     <div id="map"></div>
@@ -55,21 +63,21 @@
       <button class="x sm" data-act="nearClose" aria-label="Fechar">×</button>
     </div>
     <button class="locate" data-act="locate" aria-label="Mostrar onde eu estou" id="locBtn">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
     </button>
+    <div class="peek" id="peek" hidden></div>
   </section>
+  <button class="fab" id="fab" data-act="add" aria-label="Adicionar lugar">
+    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+  </button>
 </main>
 
-<nav class="bottombar" aria-label="Ações">
-  <div class="seg" role="group" aria-label="Visualização">
-    <button class="on" data-act="view" data-k="mapa">Mapa</button>
-    <button data-act="view" data-k="lista">Lista</button>
-  </div>
-  <button class="btn sun shuffle" data-act="random">
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
-    Sortear um lugar
-  </button>
-  <button class="btn add" data-act="add" aria-label="Adicionar lugar"><span aria-hidden="true">+</span><b>Adicionar</b></button>
+<nav class="tabbar" aria-label="Seções do app">
+  <button data-act="tab" data-k="mapa"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 4-6 2.2v14L9 18l6 2 6-2.2v-14L15 6z"/><path d="M9 4v14M15 6v14"/></svg><span>Mapa</span></button>
+  <button data-act="tab" data-k="lugares"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg><span>Lugares</span></button>
+  <button class="hoje" data-act="hoje"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12z"/></svg><span>O que fazer hoje</span></button>
+  <button data-act="tab" data-k="roteiros"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="5.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/><circle cx="12" cy="12" r="2.5"/><path d="M7.3 7.3l2.9 2.9M13.8 13.8l2.9 2.9"/></svg><span>Roteiros</span></button>
+  <button data-act="descobrir"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/></svg><span>Descobrir</span></button>
 </nav>
 
 <div class="sheetBg" id="sheetBg" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
