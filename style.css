@@ -62,9 +62,49 @@ button{cursor:pointer}
 
 /* topo */
 .top{flex:none;display:flex;align-items:center;gap:8px;padding:calc(10px + var(--safeT)) max(4vw,14px) 4px}
-.brand{flex:1;min-width:0}
-.top h1{font:700 25px/1.05 Unbounded,Figtree,sans-serif;letter-spacing:-.02em;white-space:nowrap}
-.top p{margin-top:3px;color:var(--mute);font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brand{flex:1;min-width:0;display:flex;align-items:center;gap:10px}
+.brand-t{min-width:0}
+.top h1{font:800 21px/1.08 Unbounded,Figtree,sans-serif;letter-spacing:-.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top p{color:var(--mute);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brand-sub{display:flex;align-items:center;gap:6px;margin-top:5px;min-width:0}
+#stats{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#stats::before{content:'·';margin-right:6px}
+@media (max-width:520px){#stats{display:none}}
+/* marca: placa "av" na cor da tela, com o carimbo da tela no canto */
+body{--mc:#4338F2;--mi:#FFFFFF;--md:#FFC21A;--ms:#4338F2;--mpi:#FFFFFF}
+body[data-marca=lugares]{--mc:#F2462A;--ms:#F2462A}
+body[data-marca=hoje]{--mc:#FFC21A;--mi:#1B1B3A;--md:#F2462A;--ms:#D99A00}
+body[data-marca=roteiros]{--mc:#12924F;--ms:#12924F}
+body[data-marca=shows]{--mc:#8447F5;--ms:#8447F5}
+@media (prefers-color-scheme:dark){
+  body{--mc:#8F89FF;--mi:#10102A;--md:#FFFFFF;--ms:#8F89FF;--mpi:#10102A}
+  body[data-marca=lugares]{--mc:#FF7F68;--ms:#FF7F68}
+  body[data-marca=hoje]{--mc:#FFC21A;--mi:#10102A;--md:#FFFFFF;--ms:#FFC21A}
+  body[data-marca=roteiros]{--mc:#5BD796;--ms:#5BD796}
+  body[data-marca=shows]{--mc:#B79BFF;--ms:#B79BFF}
+}
+.marca-box{flex:none;display:block;width:47px;height:46px}
+.marca{display:block;width:100%;height:100%;overflow:visible}
+.mk-pl{fill:var(--mc);transition:fill .25s}
+.mk-fi,.mk-av{stroke:var(--mi);transition:stroke .25s}
+.mk-dot{fill:var(--md)}
+.mk-pa{fill:var(--bg)}
+.mk-ri{stroke:var(--ms)}
+.mk-fu,.mk-fur{fill:var(--ms);transition:fill .25s}
+.mk-pi{stroke:var(--mpi)}
+.mk-pi g{display:none}
+body[data-marca=mapa] .mk-pi [data-k=mapa],body[data-marca=lugares] .mk-pi [data-k=lugares],body[data-marca=hoje] .mk-pi [data-k=hoje],
+body[data-marca=roteiros] .mk-pi [data-k=roteiros],body[data-marca=shows] .mk-pi [data-k=shows],body:not([data-marca]) .mk-pi [data-k=mapa]{display:inline}
+.mk-st{transform-box:fill-box;transform-origin:center;transform:rotate(-12deg)}
+.mk-st.bate{animation:bate .45s cubic-bezier(.2,1.3,.4,1)}
+@keyframes bate{0%{transform:scale(1.55) rotate(-36deg);opacity:0}55%{opacity:1}100%{transform:scale(1) rotate(-12deg)}}
+@media (prefers-reduced-motion:reduce){.mk-st.bate{animation:none}.mk-pl,.mk-fi,.mk-av,.mk-fu,.mk-fur{transition:none}}
+/* letras próprias de "ainda vou" */
+.lt-box{flex:none;display:block;height:12px}
+.lt{display:block;height:100%;width:auto;overflow:visible}
+.lt path{stroke:var(--mute)}
+.lt .lt-i,.lt .lt-v{fill:var(--ms)}
+@media (prefers-color-scheme:dark){.lt .lt-v{fill:#FFFFFF}}
 .icon{width:42px;height:42px;flex:none;border-radius:50%;border:1.5px solid var(--line);background:var(--surface);display:grid;place-items:center;color:var(--ink)}
 .wx{flex:none;min-height:38px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface);padding:0 12px 0 8px;font:700 15px Figtree,sans-serif;display:inline-flex;align-items:center;gap:4px}
 .wx span{font-size:19px}

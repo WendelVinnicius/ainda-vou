@@ -284,6 +284,42 @@ function errMsg(e) {
   return 'Não consegui falar com o Google agora. Tente de novo.';
 }
 
+/* ---------- marca: a placa "av" com o carimbo da tela e as letras próprias de "ainda vou" ---------- */
+/* letras desenhadas com o mesmo traço do "av": um caminho só, com espessura W e pontas redondas */
+const LT = { d: 'M16.5 50a33.5 33.5 0 1 0 67 0a33.5 33.5 0 1 0 -67 0M100 16.5V83.5M152 16.5V83.5M204 16.5V83.5M204 50a33.5 33.5 0 0 1 67 0V83.5M323 50a33.5 33.5 0 1 0 67 0a33.5 33.5 0 1 0 -67 0M406.5 -46V83.5M458.5 50a33.5 33.5 0 1 0 67 0a33.5 33.5 0 1 0 -67 0M542 16.5V83.5M633 16.5L683 83.5L733 16.5M779 50a33.5 33.5 0 1 0 67 0a33.5 33.5 0 1 0 -67 0M898 16.5V50a33.5 33.5 0 0 0 67 0M965 16.5V83.5',
+  i: [152, -26, 18], v: [683, 22, 14.5], vb: [-2, -64.5, 985.5, 166.5], W: 33 };
+const letreiroSVG = (cls = 'lt') => `<svg class="${cls}" viewBox="${LT.vb.join(' ')}" aria-hidden="true" focusable="false"><path d="${LT.d}" fill="none" stroke-width="${LT.W}" stroke-linecap="round" stroke-linejoin="round"/><circle class="lt-i" cx="${LT.i[0]}" cy="${LT.i[1]}" r="${LT.i[2]}"/><circle class="lt-v" cx="${LT.v[0]}" cy="${LT.v[1]}" r="${LT.v[2]}"/></svg>`;
+/* desenha as letras num canvas: (x, y) é o canto de cima à esquerda; h é a altura toda. Devolve a largura. */
+function drawLetreiro(g, x, y, h, o = {}) {
+  const [mx, my, vw, vh] = LT.vb, s = h / vh, w = vw * s, x0 = o.right ? x - w : x;
+  g.save(); g.translate(x0 - mx * s, y - my * s); g.scale(s, s);
+  g.lineWidth = LT.W; g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = o.ink || '#1B1B3A'; g.stroke(new Path2D(LT.d));
+  for (const [c, cor] of [[LT.i, o.i || '#FFC21A'], [LT.v, o.v || o.i || '#FFC21A']]) { g.beginPath(); g.arc(c[0], c[1], c[2], 0, Math.PI * 2); g.fillStyle = cor; g.fill(); }
+  g.restore(); return w;
+}
+/* desenhos dos carimbos de cada tela (quadro de 48) */
+const MARCA_PICT = {
+  mapa: '<path d="M11 15.5l9-3.5 8 3.5 9-3.5v21l-9 3.5-8-3.5-9 3.5z"/><path d="M20 12v21M28 15.5v21"/>',
+  lugares: '<path d="M24 38s-11-9-11-17.5a11 11 0 0 1 22 0C35 29 24 38 24 38z"/><circle cx="24" cy="20.5" r="3.4"/>',
+  hoje: '<circle cx="24" cy="24" r="6.2"/><path d="M24 9.5v3.5M24 35v3.5M9.5 24H13M35 24h3.5M13.7 13.7l2.5 2.5M31.8 31.8l2.5 2.5M13.7 34.3l2.5-2.5M31.8 16.2l2.5-2.5"/>',
+  roteiros: '<path d="M10 24h28"/><circle class="mk-fur" cx="12" cy="24" r="4"/><circle class="mk-fur" cx="24" cy="24" r="4"/><circle class="mk-fur" cx="36" cy="24" r="4"/>',
+  shows: '<path d="M11 17.5v-5h26v5a4.5 4.5 0 0 0 0 9v5H11v-5a4.5 4.5 0 0 0 0-9z"/><path d="M29.5 13.5v17" stroke-dasharray="2.4 3.2"/>',
+};
+const MARCA_NOME = { mapa: 'Mapa', lugares: 'Lugares', hoje: 'Hoje', roteiros: 'Roteiros', shows: 'Shows' };
+/* a placa com o "av" (embaixo, à esquerda) e o carimbo redondo batendo no canto (em cima, à direita) */
+const marcaSVG = () => `<svg class="marca" viewBox="0 0 124 121" aria-hidden="true" focusable="false">
+  <g transform="translate(0 17)"><rect class="mk-pl" width="104" height="104" rx="26"/><rect class="mk-fi" x="6.5" y="6.5" width="91" height="91" rx="20" fill="none" stroke-width="3"/>
+    <g class="mk-av" fill="none" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"><circle cx="33" cy="58" r="13"/><path d="M50.5 42v30M60 40l13.5 32L87 40"/></g><circle class="mk-dot" cx="73.5" cy="45" r="6"/></g>
+  <g transform="translate(77.4 0) scale(.46)"><g class="mk-st"><circle class="mk-pa" cx="50" cy="50" r="48"/><circle class="mk-ri" cx="50" cy="50" r="43.5" fill="none" stroke-width="3.6" stroke-dasharray=".1 7.3" stroke-linecap="round"/><circle class="mk-fu" cx="50" cy="50" r="36"/>
+    <g class="mk-pi" transform="translate(26 26)" fill="none" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round">${Object.entries(MARCA_PICT).map(([k, d]) => `<g data-k="${k}">${d}</g>`).join('')}</g></g></g></svg>`;
+let marcaAtual = '';
+function setMarca(k) {
+  k = MARCA_NOME[k] ? k : 'mapa'; if (k === marcaAtual) return;
+  const antes = marcaAtual; marcaAtual = k; document.body.dataset.marca = k;
+  const n = $('#tabName'); if (n) n.textContent = MARCA_NOME[k];
+  const st = $('.marca .mk-st'); if (st && antes) { st.classList.remove('bate'); void st.getBoundingClientRect(); st.classList.add('bate'); }
+}
+
 /* ---------- login Google (o app só mexe nos arquivos que ele mesmo cria) ---------- */
 let gisP = null, tokenClient = null, pend = null;
 const haveToken = () => !!tok && tok.exp > Date.now();
@@ -534,7 +570,8 @@ function coverURL(id) {
   const out = pr.then(u => { if (u) coverDone.set(id, u); else if (u === null) coverMem.delete(id); return u || ''; });
   coverMem.set(id, out); return out;
 }
-function hydrateCapas(root) { for (const img of root.querySelectorAll('img[data-capa]')) coverURL(img.dataset.capa).then(u => { if (u && img.isConnected) { img.src = u; img.classList.add('ok'); } }); }
+/* sem a foto boa (sem internet ou sem login), fica a miniatura, sem o desfoque */
+function hydrateCapas(root) { for (const img of root.querySelectorAll('img[data-capa]')) coverURL(img.dataset.capa).then(u => { if (!img.isConnected) return; if (u) img.src = u; img.classList.add('ok'); }); }
 async function limpaCapas() {
   try { const keep = new Set([...places.map(p => p.fotos[0]), ...places.map(p => p.fotos[1]), ...shows.map(x => x.foto)].filter(Boolean).map(id => capaReq(id).url));
     const c = await caches.open(CAPAS); for (const k of await c.keys()) if (!keep.has(k.url)) await c.delete(k); } catch {}
@@ -698,7 +735,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 /* rede social, cardápio de delivery e link de bio não contam como site oficial */
 function siteOficial(u) {
   u = httpsOnly(u); if (!u) return '';
-  try { const h = new URL(u).hostname.toLowerCase(); return /instagram|facebook|fb\.(com|me)|tiktok|linktr|linktree|wa\.me|whatsapp|ifood|goomer|beacons|bio\.link|google\.|youtube|twitter|x\.com/.test(h) ? '' : u; } catch { return ''; }
+  try { const h = new URL(u).hostname.toLowerCase(); return /(^|\.)(instagram\.com|facebook\.com|fb\.com|fb\.me|tiktok\.com|linktr\.ee|linktree\.com|wa\.me|whatsapp\.com|ifood\.com\.br|goomer\.app|beacons\.ai|bio\.link|youtube\.com|youtu\.be|twitter\.com|x\.com|g\.page|google\.[a-z.]+)$/.test(h) ? '' : u; } catch { return ''; }
 }
 function iaPrompt(x, site) {
   const tipo = [x.google?.tp, CAT[x.cat]?.s].filter(Boolean).filter((t, i, a) => a.findIndex(y => fold(y) === fold(t)) === i).join(' / ');
@@ -1017,12 +1054,12 @@ function openSheet(html, kind, isSticky = false, keep = false) {
   const top = keep ? sheet.scrollTop : 0;
   sheet.innerHTML = html; sheet.dataset.kind = kind; sheet.dataset.rid = ''; sticky = isSticky;
   sheet.onclick = sheet.onchange = sheet.oninput = sheet.onkeydown = sheet.onpaste = null;
-  sheetBg.hidden = false; requestAnimationFrame(() => sheetBg.classList.add('on')); sheet.scrollTop = top;
+  sheetBg.hidden = false; requestAnimationFrame(() => sheetBg.classList.add('on')); sheet.scrollTop = top; setMarca(kind === 'hoje' ? 'hoje' : tab);
   if (!keep) setTimeout(() => sheet.querySelector('.x')?.focus({ preventScroll: true }), 60);
 }
 function closeSheet() {
   const f = onClose; onClose = null; f && f(false); openId = null;
-  sheetBg.classList.remove('on'); setTimeout(() => { if (!sheetBg.classList.contains('on')) { sheetBg.hidden = true; sheet.innerHTML = ''; sheet.dataset.kind = ''; } }, 220);
+  sheetBg.classList.remove('on'); setMarca(tab); setTimeout(() => { if (!sheetBg.classList.contains('on')) { sheetBg.hidden = true; sheet.innerHTML = ''; sheet.dataset.kind = ''; } }, 220);
 }
 sheetBg.addEventListener('click', e => { if (e.target === sheetBg && !sticky) closeSheet(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !sheetBg.hidden && !sticky) closeSheet(); });
@@ -1049,7 +1086,7 @@ function setTab(t) {
   tab = t; document.body.dataset.tab = t; store.tab = t; cache.set(store);
   for (const b of $$('[data-act=tab]')) { const on = b.dataset.k === t; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
   $('#fab').setAttribute('aria-label', t === 'roteiros' ? 'Novo roteiro' : 'Adicionar lugar');
-  document.documentElement.style.setProperty('--tab', TAB_COR[t] || TAB_COR.mapa);
+  document.documentElement.style.setProperty('--tab', TAB_COR[t] || TAB_COR.mapa); setMarca(t);
   if (map) setTimeout(() => map.resize(), 60);
   if (t === 'roteiros') renderRoteiros();
   if (t === 'shows') renderShows();
@@ -2093,7 +2130,7 @@ async function makeCardLugar(p) {
   const linha = hojeLinha(p);
   if (linha) { g.fillStyle = pal.sub; g.font = FIG('700 33px'); g.textBaseline = 'alphabetic'; g.fillText(fitText(g, linha, tw - 300), tx, H - 140); }
   g.textBaseline = 'alphabetic'; g.fillStyle = '#FFC21A'; g.font = UNB('700 76px'); g.fillText('Bora?', tx, H - 48);
-  g.fillStyle = pal.sub; g.font = UNB('700 33px'); g.textAlign = 'right'; g.fillText('Ainda vou', W - P - 6, H - 56); g.textAlign = 'left';
+  drawLetreiro(g, W - P - 6, H - 56 - 40, 41, { ink: pal.sub, i: '#FFC21A', v: '#FFFFFF', right: true });
   return cv;
 }
 
@@ -2160,7 +2197,7 @@ async function makeStoryRoteiro(r) {
   const resto = items.filter(it => it.k === 'st').length - cut.filter(it => it.k === 'st').length;
   if (resto > 0) { g.fillStyle = sub; g.font = FIG('700 38px'); g.textBaseline = 'top'; g.fillText(`e mais ${plural(resto, 'parada', 'paradas')}`, X, y + 14); }
   g.textBaseline = 'alphabetic'; g.fillStyle = ink; g.font = UNB('700 107px'); g.textAlign = 'left'; g.fillText('Bora?', X, H - 62);
-  g.fillStyle = sub; g.font = UNB('700 37px'); g.textAlign = 'right'; g.fillText('Ainda vou', W - X, H - 72); g.textAlign = 'left';
+  drawLetreiro(g, W - X, H - 72 - 44, 45, dark ? { ink: sub, i: '#FFC21A', v: '#FFFFFF', right: true } : { ink: sub, i: '#F2462A', v: '#F2462A', right: true });
   return cv;
 }
 
@@ -2449,6 +2486,7 @@ document.addEventListener('click', e => {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && haveToken() && Date.now() - lastSync > 30000) sync(); });
 
 /* ---------- início ---------- */
+$('#marcaBox').innerHTML = marcaSVG(); $('#ltBox').innerHTML = letreiroSVG();
 buildChips(); setTab(tab); render();
 if (MODE === 'google') {
   loadGIS().then(() => { initTC(); setSync(); }).catch(() => {});
