@@ -634,3 +634,7 @@ textarea.of{min-height:96px;border-color:#C9C5FF;background:#F7F6FF}
 .sdtop{position:relative;height:200px;margin-top:4px;border-radius:22px;overflow:hidden;background:linear-gradient(135deg,#8447F5,#4338F2)}
 .sdtop.off{filter:grayscale(1);opacity:.7}
 .hl.show{--c:#8447F5}
+
+.blkh{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
+.blkh h3{margin:0}
+.blkh .iab{margin:0}

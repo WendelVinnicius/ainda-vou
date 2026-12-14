@@ -1281,7 +1281,7 @@ function openDetail(id, keep = false, back = null) {
     ${nota ? `<p class="gline">${nota}</p>` : ''}
     <div class="acts3">${p.lat != null || p.placeId ? `<button class="btn" data-s="go">${IC.route} Ir até lá</button>` : ''}<button class="btn ghost" data-s="addrot">${IC.rot} Pôr num roteiro</button>${p.lat != null && map ? `<button class="btn ghost" data-s="onmap">${IC.map} Ver no mapa</button>` : ''}</div>
     <div class="tags">${tagsHTML(p, true)}</div>
-    ${blk('O que tem lá', p.oferece)}${hoursBlock(p)}${eventBlock(p)}${combinaBlock(p)}${blk('Suas anotações', p.obs, true)}
+    <div class="blk"><div class="blkh"><h3>O que tem lá</h3><button type="button" class="iab" data-s="claude">${IC.claude} Pedir ao Claude</button></div>${p.oferece ? `<p>${esc(p.oferece)}</p>` : '<p class="hint">Ainda sem descrição. O Claude pesquisa o lugar e grava o texto na sua planilha.</p>'}</div>${hoursBlock(p)}${eventBlock(p)}${combinaBlock(p)}${blk('Suas anotações', p.obs, true)}
     ${p.status === 'fui' ? blk('Você foi', (p.nota ? '★'.repeat(p.nota) + '☆'.repeat(5 - p.nota) + '  ' : '') + (p.visitadoEm ? 'em ' + fmtDate(p.visitadoEm) : '')) : ''}
     <div class="links">${links}${p.lat != null ? `<button class="btn ghost sm" data-s="tempo">${IC.nuvem} Previsão do tempo aqui</button>` : ''}<a class="btn ghost sm" href="${esc(mapsHref(p))}" target="_blank" rel="noopener">Abrir no Google Maps</a><button class="btn ghost sm" data-s="share">${IC.share} Mandar pra alguém</button></div>
     ${g ? '<p class="src">Horário, nota e telefone: Google.</p>' : ''}
@@ -1302,6 +1302,7 @@ function openDetail(id, keep = false, back = null) {
     if (s === 'fav') needAuth(() => update({ fav: !p.fav }, p.fav ? 'Saiu dos favoritos.' : 'Favoritado!', b));
     if (s === 'gref') { b.disabled = true; b.textContent = 'Conferindo…'; refreshGoogle(p, 0).then(() => { if (openId === p.id) openDetail(p.id, true, back); }); }
     if (s === 'share') openShareLugar(p, () => openDetail(p.id, false, back));
+    if (s === 'claude') descricaoClaude(p);
     if (s === 'edit') needAuth(() => openForm(p));
     if (s === 'fui') needAuth(() => { $('#dAct').innerHTML = `<p class="lbl">Que nota você dá?</p><div class="stars" id="stars">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-s="star" data-n="${n}" aria-label="${n} estrela${n > 1 ? 's' : ''}">★</button>`).join('')}</div>
       <div class="row"><button type="button" class="btn ghost" data-s="back">Cancelar</button><button type="button" class="btn sun" data-s="savefui">Marcar como visitado</button></div>`; });
@@ -1314,6 +1315,23 @@ function openDetail(id, keep = false, back = null) {
   };
   /* confere o horário de novo se a informação tiver mais de uma semana */
   if (p.placeId && gOk() && (!g || Date.now() - g.t > 7 * 864e5)) refreshGoogle(p).then(ng => { if (ng && ng !== g && openId === id && sheet.dataset.kind === 'detail') openDetail(id, true, back); });
+}
+
+/* ---------- "O que tem lá" escrito pelo Claude: abre o Claude com o pedido pronto ---------- */
+function descricaoClaude(p) {
+  const c = CAT[p.cat], b = store.book, site = httpsOnly(p.google?.site);
+  const txt = `Pesquise na internet o lugar abaixo e escreva o "O que tem lá" dele pro meu app Ainda vou: 1 ou 2 frases, até 240 caracteres, dizendo o que é e o que ele oferece. Se for restaurante, bar, café ou padaria, diga o tipo de comida ou bebida. Use só o que encontrar em fontes confiáveis. Sem preço, horário, nota, emojis ou aspas, e sem começar pelo nome do lugar.
+${b?.id && MODE === 'google' ? `
+Depois grave o texto na minha planilha "Ainda vou – meus lugares", no Google Sheets (id ${b.id}): aba Lugares, coluna "O que tem lá", na linha em que a coluna "id" é ${p.id}. Não mexa em nenhuma outra célula. No fim, me mostre o texto que você gravou.
+` : ''}
+Lugar: ${p.nome}
+Categoria: ${c.s}${p.google?.tp && fold(p.google.tp) !== fold(c.s) ? ` (${p.google.tp})` : ''}
+Endereço: ${[p.endereco, p.cidade && !fold(p.endereco).includes(fold(p.cidade)) ? p.cidade : ''].filter(Boolean).join(', ') || 'não informado'}
+Google Maps: ${mapsHref(p)}${site ? `\nSite: ${site}` : ''}${p.dicaUrl ? `\nOnde vi a dica: ${p.dicaUrl}` : ''}
+O que está escrito hoje: ${p.oferece || '(vazio)'}`;
+  navigator.clipboard?.writeText(txt).catch(() => {});
+  window.open('https://claude.ai/new?q=' + encodeURIComponent(txt), '_blank', 'noopener');
+  toast('Abri o Claude com o pedido pronto. Se não aparecer escrito, é só colar e enviar. Depois, sincronize o app.');
 }
 
 /* ---------- adicionar / editar ---------- */
