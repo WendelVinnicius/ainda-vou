@@ -1,6 +1,7 @@
 /* Ainda vou — guarda os arquivos do app no aparelho pra abrir rápido e funcionar sem internet,
-   e manda o resumo diário de avisos (eventos acabando, roteiros de hoje e de amanhã) com o app fechado. */
-const CACHE = 'aindavou-v8', DADOS = 'aindavou-dados';
+   e manda o resumo diário de avisos (eventos acabando, roteiros e shows de hoje e de amanhã) com o app fechado.
+   As capas dos cards ficam guardadas à parte (aindavou-capas) e não são apagadas quando o app atualiza. */
+const CACHE = 'aindavou-v9', DADOS = 'aindavou-dados', CAPAS = 'aindavou-capas';
 const SHELL = ['./', './index.html', './style.css', './app.js', './config.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -8,12 +9,12 @@ self.addEventListener('install', e => {
   self.skipWaiting();
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== DADOS).map(k => caches.delete(k)))));
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => ![CACHE, DADOS, CAPAS].includes(k)).map(k => caches.delete(k)))));
   self.clients.claim();
 });
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
-  if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.endsWith('/__dados.json')) return;
+  if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.endsWith('/__dados.json') || u.pathname.includes('/__capa/')) return;
   e.respondWith(
     fetch(e.request.mode === 'navigate' ? e.request : new Request(e.request, { cache: 'no-cache' })).then(r => {
       if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
@@ -49,6 +50,10 @@ async function resumo() {
     msgs.push({ tag: `rot-${rt.id}-${i}-${n}`, title: `${n ? 'Amanhã' : 'Hoje'}: ${rt.emoji} ${rt.nome}`,
       body: `${dia.n} parada${dia.n > 1 ? 's' : ''}${dia.primeiro ? `, começando por ${dia.primeiro}${dia.h ? ' às ' + dia.h : ''}` : ''}.`, url: './?roteiro=' + encodeURIComponent(rt.id), lat: dia.lat, lng: dia.lng, dia: dia.d });
   });
+  for (const s of d.shows || []) {
+    if (!s.data) continue; const n = entre(hoje, s.data); if (n !== 0 && n !== 1) continue;
+    msgs.push({ tag: `show-${s.id}-${n}`, title: `${n ? 'Amanhã tem show' : 'Hoje tem show'}: ${s.nome}`, body: `${s.hora ? 'Às ' + s.hora : 'Confira o horário'}${s.local ? ', em ' + s.local : ''}. Toque pra ver o ingresso.`, url: './?show=' + encodeURIComponent(s.id) });
+  }
   for (const m of msgs) {
     if (sent[m.tag] === hoje) continue;
     if (m.lat != null) try {

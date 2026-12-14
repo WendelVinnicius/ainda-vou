@@ -12,6 +12,10 @@
 //  maiores que isso, então sobra bastante folga:
 //    mapas 10.000 · rotas com trânsito 5.000 · horários e buscas 1.000
 //    · buscas de ideias 1.000 (por mês, somando todos os aparelhos)
+//
+//  IA do "O que tem lá" (Gemini, plano grátis): a chave NÃO fica aqui,
+//  fica na aba "Ajustes" da sua planilha. LIMITE_IA_DIA é a trava por
+//  dia em cada aparelho (o Google dá 500 por dia no plano grátis).
 // ============================================================
 window.AINDAVOU_CONFIG = {
   OAUTH_CLIENT_ID: "657575864741-ifi4qfepibkeomele69r4noi7p8qd4tf.apps.googleusercontent.com",
@@ -21,5 +25,7 @@ window.AINDAVOU_CONFIG = {
   LIMITE_BUSCAS_MES: 120,
   LIMITE_DETALHES_MES: 120,
   LIMITE_ROTAS_MES: 300,
-  LIMITE_DESCOBRIR_MES: 40
+  LIMITE_DESCOBRIR_MES: 40,
+  LIMITE_IA_DIA: 40,
+  GEMINI_MODELO: "gemini-flash-lite-latest"
 };
