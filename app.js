@@ -415,13 +415,19 @@ async function ensureFolder() {
   if (!id) id = (await post(DRIVE + '?fields=id', { name: 'Ainda vou – fotos', mimeType: 'application/vnd.google-apps.folder', appProperties: { aindavou: 'fotos' } })).id;
   store.folderId = id; cache.set(store); return id;
 }
+/* a aba tem um número fixo de colunas no Google: antes de pôr um cabeçalho novo no fim, abre espaço */
+async function growCols(id, tb, n) {
+  const meta = await gjson(`${SHEETS}/${id}?fields=sheets.properties`);
+  const have = meta.sheets?.find(s => s.properties.sheetId === tb.gid)?.properties?.gridProperties?.columnCount ?? 26;
+  if (have < n) await post(`${SHEETS}/${id}:batchUpdate`, { requests: [{ appendDimension: { sheetId: tb.gid, dimension: 'COLUMNS', length: n - have + 4 } }] });
+}
 async function readTable(T) {
   const b = await ensureBook(), tb = b[T.k];
   const r = await gjson(`${SHEETS}/${b.id}/values/${rng(tb.title, 'A1:ZZ')}?valueRenderOption=UNFORMATTED_VALUE`);
   const rows = r.values || [], head = rows[0] || [];
   let keys = head.map(T.keyOf);
-  if (!keys.includes(T.must)) { keys = T.KEYS.slice(); await putRange(b.id, tb.title, 'A1', [T.HEAD]); }
-  else { const miss = T.KEYS.filter(k => !keys.includes(k)); if (miss.length) { await putRange(b.id, tb.title, colLetter(head.length) + '1', [miss.map(k => T.headOf[k])]); keys = keys.concat(miss); } }
+  if (!keys.includes(T.must)) { keys = T.KEYS.slice(); await growCols(b.id, tb, T.HEAD.length); await putRange(b.id, tb.title, 'A1', [T.HEAD]); }
+  else { const miss = T.KEYS.filter(k => !keys.includes(k)); if (miss.length) { await growCols(b.id, tb, head.length + miss.length); await putRange(b.id, tb.title, colLetter(head.length) + '1', [miss.map(k => T.headOf[k])]); keys = keys.concat(miss); } }
   tb.keys = keys;
   const list = [], fix = [], idCol = keys.indexOf('id');
   rows.slice(1).forEach((row, i) => {
@@ -1140,42 +1146,51 @@ function coverImg(p) {
   if (!f && !p.mini) return `<span class="noph" aria-hidden="true">${CAT[p.cat]?.e || '📍'}</span>`;
   return `<img class="cv${done ? ' ok' : ''}"${src ? ` src="${esc(src)}"` : ''}${f && !done ? ` data-capa="${esc(f)}"` : ''} alt="" style="${fotoStyle(p, f)}" decoding="async">`;
 }
-function statusCurto(p) {
-  const oi = openInfo(p.google), n = daysLeft(p.ate), at = ateTag(p);
-  if (p.status === 'fui') return { t: p.nota ? `Já fui, nota ${p.nota}` : 'Já fui', cor: 'var(--sol)' };
-  if (at && n != null && n >= 0 && n <= 7) return { t: cap(at), cor: 'var(--sol)' };
-  if (oi) return { t: oi.label, cor: oi.cls === 'ok' ? '#2BD67B' : oi.cls === 'warn' ? 'var(--sol)' : '#FF8E80' };
-  if (at) return { t: cap(at), cor: '#fff' };
-  const d = distKm(p); return d != null ? { t: `A ${fmtDist(d)}`, cor: '#fff' } : null;
+/* versão curta do horário, pra caber numa linha do verso */
+const abertoCurto = t => t.replace(/^Fechado agora, abre às /, 'Fechado, abre ').replace(/^Fechado, abre amanhã às .*/, 'Fechado, abre amanhã')
+  .replace(/^Fechado, abre (\S+) às .*/, 'Fechado até $1').replace(', segundo o Google', '').replace('Fechado temporariamente', 'Fechado por enquanto');
+/* endereço sem CEP, estado e país */
+const endCurto = p => str(p.endereco).replace(/,?\s*Brasil$/i, '').replace(/,?\s*\d{5}-?\d{3}/, '').replace(/\s[-–]\s[A-Z]{2}$/, '').trim();
+/* o que vai no verso do card: se está aberto, se o evento acaba logo, se já foi */
+function versoInfo(p) {
+  const oi = openInfo(p.google), at = ateTag(p), n = daysLeft(p.ate), out = [];
+  if (p.status === 'fui') out.push(['var(--sol)', p.nota ? `Já fui, nota ${p.nota}` : 'Já fui']);
+  if (oi) out.push([oi.cls === 'ok' ? 'var(--ok)' : oi.cls === 'warn' ? 'var(--sol)' : 'var(--bad)', abertoCurto(oi.label)]);
+  if (at) out.push([n != null && n >= 0 && n <= 7 ? 'var(--pitanga)' : 'var(--anil)', cap(at)]);
+  if (!out.length) out.push(['', 'Sem horário no Google']);
+  return out.slice(0, 2);
 }
-const LAYS = { a: 'Cards grandes', b: 'Mosaico', c: 'Lista com foto' };
-/* etiquetas curtas da lista com foto: a situação e a nota */
-function tagsCurtas(p) {
-  const oi = openInfo(p.google), at = ateTag(p), n = daysLeft(p.ate), d = distKm(p), near = d != null && d * 1000 <= (store.prefs.near ?? 1000) && p.status === 'quero', t = [];
-  if (p.status === 'fui') t.push(`<span class="star">${p.nota ? 'Já fui ★ ' + p.nota : 'Já fui'}</span>`);
-  else if (near) t.push('<span class="close">perto de você</span>');
-  else if (at && n != null && n >= 0 && n <= 7) t.push(`<span class="warn">${esc(at)}</span>`);
-  else if (oi) t.push(`<span class="st ${oi.cls}">${esc(oi.label)}</span>`);
-  else if (at) t.push(`<span>${esc(at)}</span>`);
-  if (p.google?.r) t.push(`<span>${notaG(p.google)}</span>`);
-  return t.join('');
-}
-const lay = () => LAYS[store.prefs.cards] ? store.prefs.cards : 'a';
+const PIN_P = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg>';
+/* card do mosaico: na frente só a foto e o nome; um toque vira e mostra o resto */
+let flipId = null;
 function cardHTML(p) {
-  const c = CAT[p.cat], L = lay(), onde = ondeCurto(p), cls = `card c${L}${p.status === 'fui' ? ' done' : ''}${p.id === selId ? ' sel' : ''}`;
-  const fav = `<button class="favb${p.fav ? ' on' : ''}" data-act="fav" data-id="${esc(p.id)}" aria-pressed="${p.fav}" aria-label="${p.fav ? 'Tirar dos favoritos' : 'Favoritar'} ${esc(p.nome)}">${IC.heart}</button>`;
-  if (L === 'b') { const st = statusCurto(p);
-    return `<article class="${cls}" style="--c:${c.c}"><button class="cardmain" data-act="open" data-id="${esc(p.id)}"><span class="cph">${coverImg(p)}</span><span class="emo" aria-hidden="true">${c.e}</span>
-      <span class="cbody"><b class="cn">${esc(p.nome)}</b>${onde ? `<span class="cw">${esc(onde)}</span>` : ''}${st ? `<span class="cst"><i style="background:${st.cor}"></i>${esc(st.t)}</span>` : ''}</span><span class="sr">${esc(c.s)}</span></button>${fav}</article>`; }
-  if (L === 'c') return `<article class="${cls}" style="--c:${c.c}"><button class="cardmain" data-act="open" data-id="${esc(p.id)}"><span class="cph">${coverImg(p)}</span>
-      <span class="cbody"><b class="cn">${esc(p.nome)}</b><span class="cm">${c.e} ${esc(c.s)}${onde ? ' em ' + esc(onde) : ''}</span><span class="tags">${tagsCurtas(p)}</span></span></button>${fav}</article>`;
-  return `<article class="${cls}" style="--c:${c.c}"><button class="cardmain" data-act="open" data-id="${esc(p.id)}"><span class="cph">${coverImg(p)}<span class="catp">${c.e} ${esc(c.s)}</span></span>
-      <span class="cbody"><b class="cn">${esc(p.nome)}</b>${onde ? `<span class="cw">${esc(onde)}</span>` : ''}${p.oferece ? `<span class="cd">${esc(p.oferece)}</span>` : ''}<span class="tags">${tagsHTML(p)}</span></span></button>${fav}</article>`;
+  const c = CAT[p.cat], id = esc(p.id), fl = p.id === flipId, onde = ondeCurto(p), d = distKm(p);
+  const fav = `<button class="favb${p.fav ? ' on' : ''}" data-act="fav" data-id="${id}" aria-pressed="${p.fav}" aria-label="${p.fav ? 'Tirar dos favoritos' : 'Favoritar'} ${esc(p.nome)}">${IC.heart}</button>`;
+  return `<article class="card cb flipc${p.status === 'fui' ? ' done' : ''}${p.id === selId ? ' sel' : ''}${fl ? ' flip' : ''}" style="--c:${c.c}" data-id="${id}"><div class="fl">
+    <button class="face fr" data-act="flip" data-id="${id}" aria-expanded="${fl}"${fl ? ' inert' : ''}><span class="cph">${coverImg(p)}</span><b class="cn">${esc(p.nome)}</b><span class="sr">. ${esc(c.s)}. Toque pra ver mais.</span></button>
+    <div class="face bk"${fl ? '' : ' inert'}><button class="bkflip" data-act="flip" data-id="${id}" aria-label="Virar o card de ${esc(p.nome)} de volta"></button>
+      <b class="bn">${esc(p.nome)}</b>
+      ${versoInfo(p).map(([cor, t]) => `<span class="bst${cor ? '' : ' mute'}"><i style="background:${cor || 'var(--line)'}"></i>${esc(t)}</span>`).join('')}
+      <span class="bdw"><span class="bd${p.oferece ? '' : ' vazio'}">${p.oferece ? esc(p.oferece) : 'Ainda sem descrição.'}</span></span>
+      ${onde || d != null ? `<span class="bo">${PIN_P}<span>${esc(onde || 'Distância')}</span>${d != null ? `<small>${fmtDist(d)}</small>` : ''}</span>` : ''}
+      <span class="ba"><button class="btn sm" data-act="open" data-id="${id}">Ver detalhes</button>${fav}</span></div></div></article>`;
 }
-function buildChips() {
-  $('#cats').innerHTML = `<button class="chip" data-act="cat" data-k="">Tudo</button>` +
-    [['fav', '⭐ Favoritos'], ['aberto', '🟢 Aberto agora'], ['evento', '⏳ Eventos']].map(([k, n]) => `<button class="chip q" data-act="qf" data-k="${k}">${n}</button>`).join('') +
-    '<span class="sep" aria-hidden="true"></span>' + CATS.map(c => `<button class="chip" data-act="cat" data-k="${c.k}" style="--c:${c.c}">${c.e} ${esc(c.n)}</button>`).join('');
+/* descrição do verso ocupa o espaço que sobra, sem cortar no meio da linha */
+function fitVerso(card) {
+  const w = card?.querySelector('.bdw'), t = w?.firstElementChild; if (!t) return;
+  const lh = parseFloat(getComputedStyle(t).lineHeight) || 17; t.style.setProperty('--lc', Math.max(1, Math.floor((w.clientHeight + 1) / lh)));
+}
+/* vira um card (e desvira o que estava virado) */
+function setFace(card, on) {
+  if (!card) return; card.classList.toggle('flip', on);
+  const fr = card.querySelector('.fr'), bk = card.querySelector('.bk'); fr.inert = on; bk.inert = !on; fr.setAttribute('aria-expanded', on);
+}
+function flipCard(id, foco) {
+  const list = $('#list'), q = x => list.querySelector(`.card[data-id="${CSS.escape(x)}"]`);
+  if (flipId && flipId !== id) setFace(q(flipId), false);
+  const on = flipId !== id; flipId = on ? id : null; const card = q(id); if (!card) return;
+  if (on) fitVerso(card); setFace(card, on);
+  if (foco) (on ? card.querySelector('.ba .btn') : card.querySelector('.fr'))?.focus({ preventScroll: true });
 }
 function todayHTML() {
   const it = [], hoje = ymd(), amanha = addDays(hoje, 1);
@@ -1190,18 +1205,17 @@ function todayHTML() {
 function render() {
   const q = places.filter(p => p.status === 'quero').length, fu = places.length - q;
   statsLine();
-  for (const b of $$('#cats [data-act=cat]')) { const on = b.dataset.k === F.cat; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
-  for (const b of $$('#cats [data-act=qf]')) { const on = !!F[b.dataset.k]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
   for (const b of $$('[data-act=st]')) { const on = b.dataset.k === F.st; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); const s = b.querySelector('small'); if (s) s.textContent = b.dataset.k === 'quero' ? q : fu; }
-  for (const b of $$('[data-act=lay]')) { const on = b.dataset.k === lay(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
-  const nf = ['tempo', 'quem', 'clima'].filter(k => F[k]).length + (F.ord !== 'recente' ? 1 : 0); $('#fcount').textContent = nf || '';
+  const nf = ['tempo', 'quem', 'clima', 'cat', 'fav', 'aberto', 'evento'].filter(k => F[k]).length + (F.ord !== 'recente' ? 1 : 0); $('#fcount').textContent = nf || '';
+  const fb = $('#favFab'); fb.classList.toggle('on', F.fav); fb.setAttribute('aria-pressed', F.fav); fb.setAttribute('aria-label', F.fav ? 'Mostrar todos os lugares' : 'Mostrar só os favoritos');
   const L = visible(), noC = L.filter(p => p.lat == null).length;
-  $('#lhead').innerHTML = L.length ? `${plural(L.length, 'lugar', 'lugares')}${F.st === 'fui' ? (L.length === 1 ? ' visitado' : ' visitados') : F.st === 'todos' ? '' : ' pra conhecer'}${noC ? `. ${noC} sem localização no mapa` : ''}` : '';
-  const list = $('#list'); list.className = 'list l' + lay();
+  $('#lhead').innerHTML = L.length ? `${F.fav ? plural(L.length, 'favorito', 'favoritos') : plural(L.length, 'lugar', 'lugares')}${F.st === 'fui' ? (L.length === 1 ? ' visitado' : ' visitados') : F.st === 'todos' ? '' : ' pra conhecer'}${noC ? `. ${noC} sem localização no mapa` : ''}` : '';
+  const list = $('#list'); list.className = 'list lb'; if (flipId && !L.some(p => p.id === flipId)) flipId = null;
   list.innerHTML = !places.length ? `<div class="empty"><span class="empty-e">🗺️</span><b>Sua lista está vazia</b><span>Comece por aquela dica que você salvou no Instagram ou no TikTok.</span><button class="btn" data-act="add">Adicionar o primeiro lugar</button><button class="btn ghost" data-act="descobrir">${IC.spark} Descobrir ideias</button></div>` :
+    !L.length && F.fav ? `<div class="empty"><span class="empty-e">❤️</span><b>Nenhum favorito por aqui</b><span>Toque num card pra virar e depois no coração. Ele passa a aparecer aqui.</span><button class="btn ghost" data-act="favs">Ver todos os lugares</button></div>` :
     !L.length ? `<div class="empty"><b>Nada por aqui</b><span>${F.st === 'fui' ? 'Quando você marcar um lugar como visitado, ele aparece aqui.' : 'Nenhum lugar bate com essa busca ou com esses filtros.'}</span><button class="btn ghost" data-act="clearAll">Limpar filtros</button></div>` :
     L.map(cardHTML).join('');
-  hydrateCapas(list);
+  hydrateCapas(list); if (flipId) fitVerso(list.querySelector('.card.flip'));
   const td = todayHTML(); $('#today').innerHTML = td; $('#today').hidden = !td;
   if (tab === 'roteiros') renderRoteiros();
   if (tab === 'shows') renderShows();
@@ -1213,7 +1227,9 @@ let softT = 0; function renderSoft() { if (Date.now() - softT > 4000) { softT = 
 /* ---------- filtros (folha) ---------- */
 function openFilters() {
   openSheet(head('Filtros') +
-    `<p class="lbl">Mostrar</p>${optsHTML('st', [['quero', 'Quero ir'], ['fui', 'Já fui'], ['todos', 'Todos']], F.st, { toggle: false })}
+    `<p class="lbl">Quais lugares</p>${optsHTML('st', [['quero', 'Quero ir'], ['fui', 'Já fui'], ['todos', 'Todos']], F.st, { toggle: false })}
+    <p class="lbl">Só mostrar</p>${optsHTML('so', [['fav', '❤️ Favoritos'], ['aberto', '🟢 Abertos agora'], ['evento', '⏳ Eventos com data']], ['fav', 'aberto', 'evento'].filter(k => F[k]), { multi: true })}
+    <p class="lbl">Categoria</p>${optsHTML('cat', [['', 'Todas'], ...CATS.map(c => [c.k, `${c.e} ${c.n}`, c.c])], F.cat, { toggle: false })}
     <p class="lbl">Com quem</p>${optsHTML('quem', QUEM.map(q => [q.k, q.e + ' ' + q.n]), F.quem)}
     <p class="lbl">Clima</p>${optsHTML('clima', CLIMA.map(q => [q.k, q.e + ' ' + q.n]), F.clima)}
     <p class="lbl">Cabe em quanto tempo?</p>${optsHTML('tempo', TEMPO.map(t => [t.k, t.n]), F.tempo)}
@@ -1221,7 +1237,7 @@ function openFilters() {
     ${myPos ? '' : '<p class="hint">"Mais perto de mim" precisa da sua localização ligada.</p>'}
     <p class="hint">"Melhor nota" usa a nota que você deu nos lugares em que já foi. Vira o seu ranking.</p>
     <div class="row stickyb"><button type="button" class="btn ghost" data-s="clear">Limpar</button><button type="button" class="btn" data-s="apply" id="fApply">Ver lugares</button></div>`, 'filters');
-  const cur = () => ({ ...F, st: optVal('st') || 'quero', quem: optVal('quem'), clima: optVal('clima'), tempo: optVal('tempo'), ord: optVal('ord') || 'recente' });
+  const cur = () => { const so = optVals('so'); return { ...F, st: optVal('st') || 'quero', cat: optVal('cat'), fav: so.includes('fav'), aberto: so.includes('aberto'), evento: so.includes('evento'), quem: optVal('quem'), clima: optVal('clima'), tempo: optVal('tempo'), ord: optVal('ord') || 'recente' }; };
   const upd = () => { const n = visible(cur()).length; $('#fApply').textContent = `Ver ${plural(n, 'lugar', 'lugares')}`; }; upd();
   sheet.onchange = upd;
   sheet.onclick = e => { const s = e.target.closest('[data-s]')?.dataset.s; if (s === 'close') closeSheet();
@@ -1584,7 +1600,7 @@ function scoreHoje(p, o, wx) {
   if (o.quem && p.quem.length) { if (p.quem.includes(o.quem)) { const q = QUEM.find(x => x.k === o.quem); w *= 1.8; why.push(['', `${q.e} Bom ${o.quem === 'so' ? 'pra ir sozinho' : o.quem === 'dois' ? 'a dois' : 'em galera'}`]); } else w *= .35; }
   if (n != null && n <= 7) { w *= 3; why.push(['warn', `⏳ ${cap(ateTag(p))}`]); }
   if (ini === 0) { w *= 2; why.push(['', '🎉 Começa hoje']); }
-  if (p.fav) { w *= 1.6; why.push(['', '⭐ Um dos seus favoritos']); }
+  if (p.fav) { w *= 1.6; why.push(['', '❤️ Um dos seus favoritos']); }
   if (d != null) { w *= d < 5 ? 1.8 : d < 20 ? 1.3 : .8; why.push(['', `📍 A ${fmtDist(d)}`]); }
   return { p, w, why };
 }
@@ -1603,28 +1619,42 @@ async function openHoje() {
   try { const d = await Promise.race([weatherAt(pos), new Promise(r => setTimeout(() => r(null), 3000))]); wx = wxNow(d); } catch {}
   if (sheet.dataset.kind !== 'hoje') return;
   $('#hjWx').innerHTML = wx ? `<span class="wxe">${wx.e}</span><span><b>${wx.temp}° e ${esc(wx.n.toLowerCase())}</b><small>${wx.chuva ? `Chance de chuva de ${wx.prob}% nas próximas horas. Dei preferência pra lugares cobertos.` : wx.prob >= 30 ? `${wx.prob}% de chance de chuva nas próximas horas.` : 'Sem chuva prevista pras próximas horas.'}</small></span>` : '<small>Não consegui ver a previsão agora. A sugestão vai sem ela.</small>';
-  const card = s => { const p = s.p, c = CAT[p.cat];
-    return `<div class="ticket" style="--c:${c.c}"><div class="tk-top">${p.fotos[0] || p.mini ? coverImg(p) : `<span>${c.e}</span>`}</div>
-      <div class="tk-body"><span class="cm">${c.e} ${esc(c.s)}${p.cidade ? ' em ' + esc(p.cidade) : ''}</span><b class="tk-name">${esc(p.nome)}</b>${p.oferece ? `<p>${esc(p.oferece)}</p>` : ''}
-        <div class="tags why">${s.why.slice(0, 5).map(([k, t]) => `<span class="${k ? 'st ' + k : ''}">${esc(t)}</span>`).join('')}</div></div>
-      <div class="tk-act"><button class="btn" data-s="go" data-id="${esc(p.id)}">${IC.route} Bora! Ir até lá</button><button class="btn ghost" data-s="again">Outra ideia</button><button class="btn ghost" data-s="see" data-id="${esc(p.id)}">Detalhes</button></div></div>`; };
+  /* frente: foto e nome; um toque vira e mostra o porquê, a descrição e o link pros detalhes */
+  let virado = false;
+  const VIRA = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 8a8.5 8.5 0 0 0-15-1.5"/><path d="M4 3v4h4"/><path d="M4 16a8.5 8.5 0 0 0 15 1.5"/><path d="M20 21v-4h-4"/></svg>';
+  const RELO = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+  const card = s => { const p = s.p, c = CAT[p.cat], id = esc(p.id), v = virado, hj = p.google ? hoursOfDay(p.google, new Date().getDay()) : '', end = endCurto(p) || ondeCurto(p);
+    return `<div class="hjcard flipc${v ? ' flip' : ''}" style="--c:${c.c}"><div class="fl">
+      <button class="face fr" data-s="flip" aria-expanded="${v}"${v ? ' inert' : ''}><span class="cph">${p.fotos[0] || p.mini ? coverImg(p) : `<span class="noph" aria-hidden="true">${c.e}</span>`}</span>
+        <span class="hjtop"><span class="hjcat">${c.e} ${esc(c.s)}</span><span class="hjvira" aria-hidden="true">${VIRA}</span></span><b class="hjn">${esc(p.nome)}</b><span class="sr">. Toque pra ver por que e o que tem lá.</span></button>
+      <div class="face bk"${v ? '' : ' inert'}><button class="bkflip" data-s="flip" aria-label="Virar o card de volta"></button>
+        <span class="bcat">${c.e} ${esc(c.s)}${p.cidade ? ' em ' + esc(p.cidade) : ''}</span><b class="bn">${esc(p.nome)}</b>
+        <div class="tags why">${s.why.slice(0, 5).map(([k, t]) => `<span class="${k ? 'st ' + k : ''}">${esc(t)}</span>`).join('')}</div>
+        <span class="bdw"><span class="bd${p.oferece ? '' : ' vazio'}">${p.oferece ? esc(p.oferece) : 'Ainda sem descrição. Em Detalhes tem as fotos e o link da dica.'}</span></span>
+        ${hj ? `<span class="hjl">${RELO}<span>Hoje: ${esc(hj)}</span></span>` : ''}${end ? `<span class="hjl">${PIN_P}<span>${esc(end)}</span></span>` : ''}
+        <span class="ba"><button class="btn ghost" data-s="see" data-id="${id}">Ver detalhes</button></span></div></div></div>
+      <div class="hjact"><button class="btn" data-s="go" data-id="${id}">${IC.route} Bora! Ir até lá</button><button class="btn ghost" data-s="again">Outra ideia</button></div>`; };
+  const virar = foco => { const el = $('#hjOut .hjcard'); if (!el || el.classList.contains('spin')) return; virado = !virado; if (virado) fitVerso(el);
+    el.classList.toggle('flip', virado); const fr = el.querySelector('.fr'), bk = el.querySelector('.bk'); fr.inert = virado; bk.inert = !virado; fr.setAttribute('aria-expanded', virado);
+    if (foco) (virado ? bk.querySelector('.ba .btn') : fr).focus({ preventScroll: true }); };
   const show = spin => {
-    clearInterval(timer); const out = $('#hjOut'); if (!out) return;
+    clearInterval(timer); const out = $('#hjOut'); if (!out) return; virado = false;
     if (!list.length) { out.innerHTML = `<div class="empty"><b>${places.some(p => p.status === 'quero') ? 'Nada da sua lista cabe nisso hoje.' : 'Sua lista ainda está vazia.'}</b><span>${places.some(p => p.status === 'quero') ? 'Tente com mais tempo, mais distância, ou descubra lugares novos.' : 'Adicione lugares ou descubra ideias perto de você.'}</span></div>`; return; }
     const s = list[i];
     if (spin && list.length > 1 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      let k = 0; out.innerHTML = `<div class="ticket spin"><div class="tk-top"><span>🎲</span></div><div class="tk-body"><b class="tk-name" id="hjName">…</b></div></div>`;
+      let k = 0; out.innerHTML = `<div class="hjcard flipc spin"><div class="fl"><div class="face fr"><span class="noph" aria-hidden="true">🎲</span><b class="hjn" id="hjName">…</b></div></div></div>`;
       const nm = $('#hjName'); timer = setInterval(() => { nm.textContent = list[Math.floor(Math.random() * list.length)].p.nome; if (++k > 10) { clearInterval(timer); fim(s); } }, 70);
     } else fim(s);
   };
-  const fim = s => { const out = $('#hjOut'); if (!out) return; out.innerHTML = card(s); hydrateCapas(out);
-    if (s.p.placeId && gOk() && (!s.p.google || Date.now() - s.p.google.t > 3 * 864e5)) refreshGoogle(s.p, 3).then(() => { const np = places.find(x => x.id === s.p.id); if (np && list[i]?.p.id === np.id && $('#hjOut')) { const ns = scoreHoje(np, cur(), wx); if (ns) { list[i] = ns; out.innerHTML = card(ns); hydrateCapas(out); } } }); };
+  const fim = s => { const out = $('#hjOut'); if (!out) return; out.innerHTML = card(s); hydrateCapas(out); if (virado) fitVerso(out.querySelector('.hjcard'));
+    if (s.p.placeId && gOk() && (!s.p.google || Date.now() - s.p.google.t > 3 * 864e5)) refreshGoogle(s.p, 3).then(() => { const np = places.find(x => x.id === s.p.id); if (np && list[i]?.p.id === np.id && $('#hjOut')) { const ns = scoreHoje(np, cur(), wx); if (ns) { list[i] = ns; out.innerHTML = card(ns); hydrateCapas(out); if (virado) fitVerso(out.querySelector('.hjcard')); } } }); };
   const cur = () => ({ quem: optVal('quem'), tempo: optVal('tempo'), dist: optVal('dist') });
   const roll = () => { const q = cur(); store.prefs.hoje = q; cache.set(store); list = places.map(p => scoreHoje(p, q, wx)).filter(Boolean).map(s => [Math.random() ** (1 / s.w), s]).sort((a, b) => b[0] - a[0]).map(x => x[1]); i = 0; show(true); };
   onClose = () => clearInterval(timer);
   sheet.onchange = roll;
   sheet.onclick = e => { const b = e.target.closest('[data-s]'); if (!b) return; const s = b.dataset.s;
     if (s === 'close') closeSheet();
+    if (s === 'flip') virar(e.detail === 0);
     if (s === 'again') { if (i + 1 < list.length) { i++; show(true); } else roll(); }
     if (s === 'see') openDetail(b.dataset.id);
     if (s === 'go') goRoute(places.find(x => x.id === b.dataset.id));
@@ -2479,10 +2509,9 @@ document.addEventListener('click', e => {
   if (a === 'tab') setTab(el.dataset.k);
   if (a === 'hoje') openHoje();
   if (a === 'descobrir') openDescobrir();
-  if (a === 'cat') { F.cat = el.dataset.k; render(); }
-  if (a === 'qf') { F[el.dataset.k] = !F[el.dataset.k]; render(); }
+  if (a === 'flip') flipCard(el.dataset.id, e.detail === 0);
+  if (a === 'favs') { F.fav = !F.fav; render(); if (F.fav) { const fb = $('#favFab'); fb.classList.remove('pop'); void fb.offsetWidth; fb.classList.add('pop'); } $('#listPane').scrollTop = 0; }
   if (a === 'st') { F.st = el.dataset.k; render(); }
-  if (a === 'lay') { store.prefs.cards = el.dataset.k; cache.set(store); render(); }
   if (a === 'newshow') needAuth(() => openShowForm(null));
   if (a === 'show') openShowDetail(el.dataset.id);
   if (a === 'showgo') { const x = shows.find(y => y.id === el.dataset.id); if (x) goRoute(showLugar(x)); }
@@ -2505,7 +2534,8 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 /* ---------- início ---------- */
 $('#marcaBox').innerHTML = marcaSVG(); $('#ltBox').innerHTML = letreiroSVG();
-buildChips(); setTab(tab); render();
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && flipId && sheetBg.hidden) flipCard(flipId, true); });
+setTab(tab); render();
 if (MODE === 'google') {
   loadGIS().then(() => { initTC(); setSync(); }).catch(() => {});
   if (haveToken()) sync();

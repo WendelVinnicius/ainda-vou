@@ -1,7 +1,7 @@
 /* Ainda vou — guarda os arquivos do app no aparelho pra abrir rápido e funcionar sem internet,
    e manda o resumo diário de avisos (eventos acabando, roteiros e shows de hoje e de amanhã) com o app fechado.
    As capas dos cards ficam guardadas à parte (aindavou-capas) e não são apagadas quando o app atualiza. */
-const CACHE = 'aindavou-v10', DADOS = 'aindavou-dados', CAPAS = 'aindavou-capas';
+const CACHE = 'aindavou-v11', DADOS = 'aindavou-dados', CAPAS = 'aindavou-capas';
 const SHELL = ['./', './index.html', './style.css', './app.js', './config.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './favicon.svg'];
 
 self.addEventListener('install', e => {
